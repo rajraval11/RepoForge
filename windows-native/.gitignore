@@ -1,0 +1,14 @@
+.venv/
+.env
+backend/storage/
+backend/demo_output/
+backend/benchmarks/results/
+*.db*
+__pycache__/
+.pytest_cache/
+.hypothesis/
+# local verification evidence (machine paths, run logs); the scripts in verification/ are source and stay tracked
+verification/reports/
+verification/*.txt
+verification/*.json
+verification/gemini-evidence/

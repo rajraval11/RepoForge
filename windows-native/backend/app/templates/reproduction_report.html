@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Reproduction report - {{ r.title or r.run_id }}</title>
+<style>
+ body{font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#1b2a33}
+ h1{color:#0f3d4a} h2{border-bottom:2px solid #1a8c8c;padding-bottom:.2rem;margin-top:2rem}
+ table{border-collapse:collapse;width:100%;font-size:.9rem} th,td{border:1px solid #cfd8dc;padding:.35rem .5rem;text-align:left;vertical-align:top}
+ th{background:#eef5f6} .pill{padding:.05rem .5rem;border-radius:9px;font-size:.8rem;background:#e0e0e0}
+ .supported,.passed,.completed{background:#c8e6c9}.contradicted_under_tested_conditions,.failed,.error{background:#ffcdd2}
+ .partially_supported,.partial{background:#ffe0b2}.inconclusive,.not_tested,.skipped{background:#e0e0e0}
+ blockquote{margin:.2rem 0;padding-left:.7rem;border-left:3px solid #1a8c8c;color:#455a64} code{background:#f2f4f5;padding:0 .2rem}
+ .warn{background:#fff8e1;border:1px solid #ffe082;padding:.6rem 1rem}
+</style></head><body>
+<h1>Reproduction Passport</h1>
+<p><b>Paper:</b> {{ r.title or "unknown" }}<br><b>Run:</b> <code>{{ r.run_id }}</code> &middot; status <span class="pill {{ r.run_status }}">{{ r.run_status }}</span>
+&middot; generated {{ r.generated_at }}<br><b>Scope:</b> {{ r.scope }} (component-level reproduction, not a full-paper reproduction)<br>
+<b>Provider:</b> {{ r.provider.name }}{% if r.provider.model %} ({{ r.provider.model }}){% endif %}</p>
+<div class="warn"><b>Scientific limitations</b><ul>{% for l in r.limitations %}<li>{{ l }}</li>{% endfor %}</ul></div>
+
+<h2>Summary</h2>
+<table><tr><th>Claims</th><td>{{ r.summary.claims_total }} {% for k,v in r.summary.verdict_counts.items() %}<span class="pill {{ k }}">{{ k }}: {{ v }}</span> {% endfor %}</td></tr>
+<tr><th>Independent tests</th><td>{{ r.summary.tests_passed }} passed / {{ r.summary.tests_failed }} failed / {{ r.summary.tests_error }} errors / {{ r.summary.tests_skipped }} skipped
+ (pass rate over executed: {{ "%.0f%%"|format(r.summary.independent_test_pass_rate*100) if r.summary.independent_test_pass_rate is not none else "n/a" }})</td></tr>
+<tr><th>Experiments</th><td>{{ r.summary.experiments_completed }} completed of {{ r.summary.experiments_total }}</td></tr>
+<tr><th>Mutation score</th><td>{{ "%.0f%%"|format(r.summary.mutation_score*100) if r.summary.mutation_score is not none else "not measured" }}</td></tr>
+<tr><th>Repair iterations</th><td>{{ r.summary.repair_iterations_used }}</td></tr>
+<tr><th>Tokens</th><td>{{ r.summary.tokens_used }}</td></tr></table>
+
+<h2>Claim verification</h2>
+{% for c in r.claims %}<div><p><b>{{ c.id }}</b> <span class="pill {{ c.verdict }}">{{ c.verdict }}</span><br>{{ c.statement }}
+<blockquote>p.{{ c.source_page }}: &ldquo;{{ c.source_excerpt }}&rdquo;</blockquote>
+{{ c.explanation or "" }}<br><small>tests: {{ c.test_ids|join(", ") or "none" }} &middot; experiments: {{ c.experiment_ids|join(", ") or "none" }}
+&middot; code: {{ c.implementation_paths|join(", ") or "none" }}</small></p></div>{% else %}<p>No claims were extracted.</p>{% endfor %}
+
+<h2>Independent tests</h2>
+<table><tr><th>Test</th><th>Category</th><th>Status</th><th>Expected</th><th>Actual / error</th></tr>
+{% for t in r.tests %}<tr><td>{{ t.name }}</td><td>{{ t.category }}</td><td><span class="pill {{ t.status }}">{{ t.status }}</span></td><td>{{ t.expected }}</td><td>{{ t.actual }}</td></tr>{% endfor %}</table>
+{% if r.test_amendments %}<p><b>Frozen-test amendments:</b></p><ul>{% for a in r.test_amendments %}<li>{{ a.path }} v{{ a.from_version }}&rarr;v{{ a.to_version }}: {{ a.justification }}</li>{% endfor %}</ul>
+{% else %}<p>No frozen test was modified after generation.</p>{% endif %}
+
+<h2>Experiments</h2>
+{% for e in r.experiments %}<p><b>{{ e.id }}</b> <span class="pill {{ e.status }}">{{ e.status }}</span> &middot; comparison valid with paper: {{ e.comparison_valid }}<br>
+<i>{{ e.hypothesis }}</i><br>dataset: {{ e.dataset }}; seeds: {{ e.configuration.seeds }}; reported: {{ e.reported_metrics }}<br>
+<b>Conclusion:</b> {{ e.conclusion }}</p>{% else %}<p>No experiments were run.</p>{% endfor %}
+
+<h2>Assumption registry</h2>
+<table><tr><th>Id</th><th>Description</th><th>Chosen</th><th>Alternatives</th><th>Risk</th><th>Status</th><th>Observed impact / uncertainty</th></tr>
+{% for a in r.assumptions %}<tr><td>{{ a.id }}</td><td>{{ a.description }}<br><small>{{ a.source_evidence or "no source quotation" }}</small></td><td>{{ a.chosen_interpretation }}</td>
+<td>{{ a.alternatives|join(", ") }}</td><td>{{ a.risk_level }}</td><td>{{ a.status }}</td><td>{{ a.observed_impact or "-" }}<br>{{ a.uncertainty }}</td></tr>{% endfor %}</table>
+
+<h2>Test-run history and repairs</h2>
+<table><tr><th>Attempt</th><th>Passed</th><th>Failed</th><th>Skipped</th><th>Failing tests</th><th>Source versions</th></tr>
+{% for t in r.test_runs %}<tr><td>{{ t.attempt }}</td><td>{{ t.passed }}</td><td>{{ t.failed }}</td><td>{{ t.skipped }}</td><td>{{ t.failing_tests|join(", ") or "-" }}</td><td>{{ t.source_versions }}</td></tr>{% endfor %}</table>
+{% for p in r.repairs %}<p><b>Repair {{ p.iteration }}</b> ({{ p.diagnosis }}): {{ p.root_cause }}<br><small>{{ p.notes }}</small></p>{% else %}<p>No repair was needed or attempted.</p>{% endfor %}
+
+<h2>Failure diagnoses</h2>
+{% for d in r.diagnoses %}<p><b>{{ d.category }}</b>: {{ d.summary }}<br><small>tests: {{ d.affected_tests|join(", ") }}; recommendation: {{ d.recommendation }}</small></p>{% else %}<p>No failures were diagnosed.</p>{% endfor %}
+
+<h2>Environment</h2>
+<pre>{{ r.environment }}</pre>
+<h2>Seeds</h2><pre>{{ r.seeds }}</pre>
+<h2>Reproduction instructions</h2><ol>{% for s in r.reproduction_instructions %}<li>{{ s }}</li>{% endfor %}</ol>
+</body></html>

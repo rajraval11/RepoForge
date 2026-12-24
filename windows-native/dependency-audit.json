@@ -1,0 +1,276 @@
+{
+  "source": "Original backend .venv distribution METADATA and requirements.txt, Windows CPython 3.13.14",
+  "before": 91,
+  "after": 73,
+  "removed": {
+    "aiosqlite": "0.22.1",
+    "jsonpatch": "1.49",
+    "jsonpointer": "3.12",
+    "langchain-core": "1.9.6",
+    "langchain-protocol": "0.0.22",
+    "langgraph": "1.3.5",
+    "langgraph-checkpoint": "4.4.1",
+    "langgraph-checkpoint-sqlite": "3.2.0",
+    "langgraph-prebuilt": "1.2.0",
+    "langgraph-sdk": "0.4.17",
+    "langsmith": "0.18.2",
+    "meteorjson": "3.13.0",
+    "ormsgpack": "1.13.1",
+    "requests-toolbelt": "1.0.0",
+    "sqlite-vec": "0.1.9",
+    "uuid-utils": "1.3.0",
+    "xxhash": "4.1.0",
+    "zstandard": "0.26.0"
+  },
+  "original_edges": {
+    "alembic": [
+      "mako",
+      "sqlalchemy",
+      "typing-extensions"
+    ],
+    "anyio": [
+      "idna",
+      "typing-extensions"
+    ],
+    "cffi": [
+      "pycparser"
+    ],
+    "cryptography": [
+      "cffi"
+    ],
+    "docker": [
+      "pywin32",
+      "requests",
+      "urllib3"
+    ],
+    "fastapi": [
+      "annotated-doc",
+      "anyio",
+      "opentelemetry-api",
+      "pydantic",
+      "starlette",
+      "typing-extensions",
+      "typing-inspection"
+    ],
+    "google-auth": [
+      "cryptography",
+      "pyasn1-modules",
+      "requests"
+    ],
+    "google-genai": [
+      "anyio",
+      "distro",
+      "google-auth",
+      "httpx2",
+      "pydantic",
+      "requests",
+      "sniffio",
+      "tenacity",
+      "typing-extensions",
+      "websockets"
+    ],
+    "httpcore": [
+      "certifi",
+      "h11"
+    ],
+    "httpcore2": [
+      "h11",
+      "truststore"
+    ],
+    "httpx": [
+      "anyio",
+      "certifi",
+      "httpcore",
+      "idna"
+    ],
+    "httpx2": [
+      "anyio",
+      "httpcore2",
+      "idna",
+      "truststore"
+    ],
+    "hypothesis": [
+      "sortedcontainers"
+    ],
+    "idna": [],
+    "jinja2": [
+      "markupsafe"
+    ],
+    "joblib": [
+      "cloudpickle"
+    ],
+    "jsonpatch": [
+      "jsonpointer"
+    ],
+    "langchain-core": [
+      "certifi",
+      "httpx",
+      "jsonpatch",
+      "jsonpointer",
+      "langchain-protocol",
+      "langsmith",
+      "packaging",
+      "pydantic",
+      "pyyaml",
+      "tenacity",
+      "typing-extensions",
+      "uuid-utils"
+    ],
+    "langchain-protocol": [
+      "typing-extensions"
+    ],
+    "langgraph": [
+      "langchain-core",
+      "langgraph-checkpoint",
+      "langgraph-prebuilt",
+      "langgraph-sdk",
+      "pydantic",
+      "xxhash"
+    ],
+    "langgraph-checkpoint": [
+      "langchain-core",
+      "ormsgpack"
+    ],
+    "langgraph-checkpoint-sqlite": [
+      "aiosqlite",
+      "langgraph-checkpoint",
+      "meteorjson",
+      "sqlite-vec"
+    ],
+    "langgraph-prebuilt": [
+      "langchain-core",
+      "langgraph-checkpoint"
+    ],
+    "langgraph-sdk": [
+      "httpx",
+      "langchain-core",
+      "langchain-protocol",
+      "meteorjson",
+      "websockets"
+    ],
+    "langsmith": [
+      "anyio",
+      "distro",
+      "httpx2",
+      "meteorjson",
+      "packaging",
+      "pydantic",
+      "requests",
+      "requests-toolbelt",
+      "sniffio",
+      "typing-extensions",
+      "uuid-utils",
+      "websockets",
+      "xxhash",
+      "zstandard"
+    ],
+    "mako": [
+      "markupsafe"
+    ],
+    "mpmath": [],
+    "narwhals": [],
+    "networkx": [],
+    "onnxruntime": [
+      "flatbuffers",
+      "numpy",
+      "packaging",
+      "protobuf"
+    ],
+    "opentelemetry-api": [
+      "typing-extensions"
+    ],
+    "psutil": [],
+    "pyasn1-modules": [
+      "pyasn1"
+    ],
+    "pydantic": [
+      "annotated-types",
+      "pydantic-core",
+      "typing-extensions",
+      "typing-inspection"
+    ],
+    "pydantic-core": [
+      "typing-extensions"
+    ],
+    "pydantic-settings": [
+      "pydantic",
+      "python-dotenv",
+      "typing-extensions",
+      "typing-inspection"
+    ],
+    "pygments": [],
+    "pymupdf": [
+      "networkx",
+      "numpy",
+      "onnxruntime",
+      "psutil",
+      "pymupdf-layout",
+      "pymupdf4llm",
+      "pyyaml",
+      "tabulate"
+    ],
+    "pymupdf-layout": [
+      "pymupdf",
+      "pymupdf4llm"
+    ],
+    "pymupdf4llm": [
+      "pymupdf",
+      "pymupdf-layout"
+    ],
+    "pytest": [
+      "colorama",
+      "iniconfig",
+      "packaging",
+      "pluggy",
+      "pygments"
+    ],
+    "python-dotenv": [],
+    "requests": [
+      "certifi",
+      "charset-normalizer",
+      "idna",
+      "urllib3"
+    ],
+    "requests-toolbelt": [
+      "requests"
+    ],
+    "scikit-learn": [
+      "joblib",
+      "narwhals",
+      "numpy",
+      "scipy",
+      "threadpoolctl"
+    ],
+    "scipy": [
+      "numpy"
+    ],
+    "sqlalchemy": [
+      "typing-extensions"
+    ],
+    "starlette": [
+      "anyio"
+    ],
+    "sympy": [
+      "mpmath"
+    ],
+    "tabulate": [],
+    "tenacity": [],
+    "typing-inspection": [
+      "typing-extensions"
+    ],
+    "urllib3": [],
+    "uvicorn": [
+      "click",
+      "h11",
+      "httptools",
+      "python-dotenv",
+      "pyyaml",
+      "watchfiles",
+      "websockets"
+    ],
+    "watchfiles": [
+      "anyio"
+    ]
+  },
+  "missing": []
+}

@@ -1,0 +1,42 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "rows": [
+    {
+      "paper": "adam_arxiv_1412.6980.pdf",
+      "pages": 15,
+      "chars_full": 41844,
+      "chars_before": 43602,
+      "chars_after": 13985,
+      "tokens_before": 15226,
+      "tokens_after": 4353,
+      "pages_kept": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "references_dropped_from_page": 10,
+      "reduction": 0.714
+    },
+    {
+      "paper": "adam.pdf",
+      "pages": 2,
+      "chars_full": 1723,
+      "chars_before": 2262,
+      "chars_after": 2649,
+      "tokens_before": 1132,
+      "tokens_after": 1181,
+      "pages_kept": [
+        1,
+        2
+      ],
+      "references_dropped_from_page": null,
+      "reduction": -0.043
+    }
+  ]
+}

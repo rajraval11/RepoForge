@@ -1,0 +1,24 @@
+# secrets and local state - never commit
+.env
+*.env
+!.env.example
+backend/.venv/
+backend/storage/
+backend/benchmarks/results/storage_*/
+__pycache__/
+*.pyc
+.pytest_cache/
+.hypothesis/
+*.db
+*.db-wal
+*.db-shm
+
+# Local recovery files, run evidence and private environments
+/backend/legacy-source.zip
+/backend/logs/
+/backend/reports/
+/backend/demo_output/
+/backend/scripts/
+**/.venv/
+.env.*
+!.env.example

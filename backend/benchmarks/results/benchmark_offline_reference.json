@@ -1,0 +1,727 @@
+{
+  "provider": "offline_reference",
+  "model": "scripted-reference-kb",
+  "date": "2026-12-22",
+  "budget": {
+    "max_runtime_seconds": 600,
+    "max_repair_iterations": 3,
+    "max_experiments": 5,
+    "max_tokens": 50000,
+    "objective": null
+  },
+  "interpretation": "PROVIDER = offline reference (scripted knowledge base, NOT an LLM). These numbers validate the pipeline's mechanics (grounding, sandboxing, independent tests, diagnosis, repair loop, experiments) on three algorithms whose reference knowledge was written together with the tests. They are NOT evidence that ReproForge generates better code than a language model: in 'clean' scenarios every condition receives the same correct draft, and in 'fault' scenarios the first draft contains a known injected defect. The informative differences are (1) whether a defect is detected and repaired without a human and (2) whether bugs seeded into an implementation are detected by independently derived tests versus tests derived from the implementation itself. The held-out paper cannot be evaluated offline. Reference tests and seeded bugs were written by the system developer, not by a third party.",
+  "scenarios": {
+    "clean": {
+      "adam": {
+        "A_single_prompt": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 2.78,
+          "llm_calls": 1,
+          "tokens": 0,
+          "claim_verification_rate": null
+        },
+        "B_multi_agent_debug": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 4.58,
+          "llm_calls": 1,
+          "tokens": 0,
+          "repairs": 0,
+          "self_tests_pass": true,
+          "claim_verification_rate": null
+        },
+        "C_reproforge": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 22.86,
+          "llm_calls": 6,
+          "tokens": 0,
+          "repairs": 0,
+          "status": "completed",
+          "claims": 6,
+          "claims_supported": 6,
+          "claim_verification_rate": 1.0,
+          "own_independent_test_pass_rate": 1.0,
+          "experiments_completed": 3,
+          "mutation_score": 0.9166666666666666
+        }
+      },
+      "focal_loss": {
+        "A_single_prompt": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 1.72,
+          "llm_calls": 1,
+          "tokens": 0,
+          "claim_verification_rate": null
+        },
+        "B_multi_agent_debug": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 4.25,
+          "llm_calls": 1,
+          "tokens": 0,
+          "repairs": 0,
+          "self_tests_pass": true,
+          "claim_verification_rate": null
+        },
+        "C_reproforge": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 32.27,
+          "llm_calls": 6,
+          "tokens": 0,
+          "repairs": 0,
+          "status": "completed",
+          "claims": 5,
+          "claims_supported": 5,
+          "claim_verification_rate": 1.0,
+          "own_independent_test_pass_rate": 1.0,
+          "experiments_completed": 3,
+          "mutation_score": 0.9166666666666666
+        }
+      },
+      "attention": {
+        "A_single_prompt": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 2.08,
+          "llm_calls": 1,
+          "tokens": 0,
+          "claim_verification_rate": null
+        },
+        "B_multi_agent_debug": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 4.68,
+          "llm_calls": 1,
+          "tokens": 0,
+          "repairs": 0,
+          "self_tests_pass": true,
+          "claim_verification_rate": null
+        },
+        "C_reproforge": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 22.42,
+          "llm_calls": 6,
+          "tokens": 0,
+          "repairs": 0,
+          "status": "completed",
+          "claims": 5,
+          "claims_supported": 5,
+          "claim_verification_rate": 1.0,
+          "own_independent_test_pass_rate": 1.0,
+          "experiments_completed": 2,
+          "mutation_score": 0.8333333333333334
+        }
+      }
+    },
+    "fault": {
+      "adam": {
+        "A_single_prompt": {
+          "executable": true,
+          "passed": 6,
+          "total": 8,
+          "pass_rate": 0.75,
+          "failed_tests": [
+            "test_single_step_matches_hand_computation_with_large_eps",
+            "test_three_step_trajectory_nondefault_hyperparameters"
+          ],
+          "timed_out": false,
+          "seconds": 2.38,
+          "llm_calls": 1,
+          "tokens": 0,
+          "claim_verification_rate": null
+        },
+        "B_multi_agent_debug": {
+          "executable": true,
+          "passed": 6,
+          "total": 8,
+          "pass_rate": 0.75,
+          "failed_tests": [
+            "test_single_step_matches_hand_computation_with_large_eps",
+            "test_three_step_trajectory_nondefault_hyperparameters"
+          ],
+          "timed_out": false,
+          "seconds": 4.74,
+          "llm_calls": 1,
+          "tokens": 0,
+          "repairs": 0,
+          "self_tests_pass": true,
+          "claim_verification_rate": null
+        },
+        "C_reproforge": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 29.07,
+          "llm_calls": 7,
+          "tokens": 0,
+          "repairs": 1,
+          "status": "completed",
+          "claims": 6,
+          "claims_supported": 6,
+          "claim_verification_rate": 1.0,
+          "own_independent_test_pass_rate": 1.0,
+          "experiments_completed": 3,
+          "mutation_score": 0.9166666666666666
+        }
+      },
+      "focal_loss": {
+        "A_single_prompt": {
+          "executable": true,
+          "passed": 5,
+          "total": 8,
+          "pass_rate": 0.625,
+          "failed_tests": [
+            "test_hand_computed_values_mixed_batch",
+            "test_negative_class_uses_complementary_probability",
+            "test_alpha_balancing_assignment"
+          ],
+          "timed_out": false,
+          "seconds": 2.02,
+          "llm_calls": 1,
+          "tokens": 0,
+          "claim_verification_rate": null
+        },
+        "B_multi_agent_debug": {
+          "executable": true,
+          "passed": 5,
+          "total": 8,
+          "pass_rate": 0.625,
+          "failed_tests": [
+            "test_hand_computed_values_mixed_batch",
+            "test_negative_class_uses_complementary_probability",
+            "test_alpha_balancing_assignment"
+          ],
+          "timed_out": false,
+          "seconds": 5.12,
+          "llm_calls": 1,
+          "tokens": 0,
+          "repairs": 0,
+          "self_tests_pass": true,
+          "claim_verification_rate": null
+        },
+        "C_reproforge": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 37.34,
+          "llm_calls": 7,
+          "tokens": 0,
+          "repairs": 1,
+          "status": "completed",
+          "claims": 5,
+          "claims_supported": 5,
+          "claim_verification_rate": 1.0,
+          "own_independent_test_pass_rate": 1.0,
+          "experiments_completed": 3,
+          "mutation_score": 0.9166666666666666
+        }
+      },
+      "attention": {
+        "A_single_prompt": {
+          "executable": true,
+          "passed": 7,
+          "total": 8,
+          "pass_rate": 0.875,
+          "failed_tests": [
+            "test_large_magnitude_scores_do_not_overflow"
+          ],
+          "timed_out": false,
+          "seconds": 1.68,
+          "llm_calls": 1,
+          "tokens": 0,
+          "claim_verification_rate": null
+        },
+        "B_multi_agent_debug": {
+          "executable": true,
+          "passed": 7,
+          "total": 8,
+          "pass_rate": 0.875,
+          "failed_tests": [
+            "test_large_magnitude_scores_do_not_overflow"
+          ],
+          "timed_out": false,
+          "seconds": 3.73,
+          "llm_calls": 1,
+          "tokens": 0,
+          "repairs": 0,
+          "self_tests_pass": true,
+          "claim_verification_rate": null
+        },
+        "C_reproforge": {
+          "executable": true,
+          "passed": 8,
+          "total": 8,
+          "pass_rate": 1.0,
+          "failed_tests": [],
+          "timed_out": false,
+          "seconds": 25.19,
+          "llm_calls": 7,
+          "tokens": 0,
+          "repairs": 1,
+          "status": "completed",
+          "claims": 5,
+          "claims_supported": 5,
+          "claim_verification_rate": 1.0,
+          "own_independent_test_pass_rate": 1.0,
+          "experiments_completed": 2,
+          "mutation_score": 0.8333333333333334
+        }
+      }
+    }
+  },
+  "heldout": {
+    "layernorm_heldout": {
+      "status": "skipped",
+      "reason": "the offline reference provider has no knowledge of this held-out paper by design; run with GEMINI_API_KEY to evaluate (no result is reported or invented)"
+    }
+  },
+  "bug_detection": {
+    "adam": {
+      "bugs_total": 7,
+      "ground_truth_detectable": 7,
+      "A_rate": 0.0,
+      "B_rate": 0.0,
+      "C_rate": 1.0,
+      "C_false_alarm_on_correct_implementation": false,
+      "detail": [
+        {
+          "id": "no_bias_correction",
+          "description": "bias correction omitted",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 5,
+          "C_claims_not_supported": 4,
+          "reference_failed_tests": [
+            "test_single_step_matches_hand_computation_with_large_eps",
+            "test_three_step_trajectory_nondefault_hyperparameters"
+          ]
+        },
+        {
+          "id": "eps_inside_sqrt",
+          "description": "epsilon added inside the square root",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 4,
+          "C_claims_not_supported": 4,
+          "reference_failed_tests": [
+            "test_single_step_matches_hand_computation_with_large_eps",
+            "test_three_step_trajectory_nondefault_hyperparameters"
+          ]
+        },
+        {
+          "id": "v_uses_beta1",
+          "description": "second moment decays with beta1",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 5,
+          "C_claims_not_supported": 4,
+          "reference_failed_tests": [
+            "test_single_step_matches_hand_computation_with_large_eps",
+            "test_three_step_trajectory_nondefault_hyperparameters",
+            "test_second_moment_uses_beta2_and_squared_gradient"
+          ]
+        },
+        {
+          "id": "ascent_not_descent",
+          "description": "update sign flipped",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 7,
+          "C_claims_not_supported": 5,
+          "reference_failed_tests": [
+            "test_single_step_matches_hand_computation_with_large_eps",
+            "test_three_step_trajectory_nondefault_hyperparameters",
+            "test_descends_against_gradient_direction",
+            "test_minimises_ill_conditioned_quadratic"
+          ]
+        },
+        {
+          "id": "v_not_squared",
+          "description": "second moment uses |g| instead of g^2",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 5,
+          "C_claims_not_supported": 5,
+          "reference_failed_tests": [
+            "test_single_step_matches_hand_computation_with_large_eps",
+            "test_three_step_trajectory_nondefault_hyperparameters",
+            "test_second_moment_uses_beta2_and_squared_gradient"
+          ]
+        },
+        {
+          "id": "t_zero_allowed",
+          "description": "no validation of step index",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 1,
+          "C_claims_not_supported": 1,
+          "reference_failed_tests": [
+            "test_invalid_step_index_rejected"
+          ]
+        },
+        {
+          "id": "bias_corr_wrong_exponent",
+          "description": "bias correction uses beta^(t-1)",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 6,
+          "C_claims_not_supported": 5,
+          "reference_failed_tests": [
+            "test_single_step_matches_hand_computation_with_large_eps",
+            "test_three_step_trajectory_nondefault_hyperparameters",
+            "test_minimises_ill_conditioned_quadratic"
+          ]
+        }
+      ]
+    },
+    "focal_loss": {
+      "bugs_total": 7,
+      "ground_truth_detectable": 7,
+      "A_rate": 0.0,
+      "B_rate": 0.14285714285714285,
+      "C_rate": 1.0,
+      "C_false_alarm_on_correct_implementation": false,
+      "detail": [
+        {
+          "id": "modulator_uses_p",
+          "description": "modulating factor uses (1-p) instead of (1-p_t)",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 5,
+          "C_claims_not_supported": 3,
+          "reference_failed_tests": [
+            "test_hand_computed_values_mixed_batch",
+            "test_negative_class_uses_complementary_probability",
+            "test_alpha_balancing_assignment"
+          ]
+        },
+        {
+          "id": "alpha_swapped",
+          "description": "alpha assigned to the wrong class",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 1,
+          "C_claims_not_supported": 1,
+          "reference_failed_tests": [
+            "test_alpha_balancing_assignment"
+          ]
+        },
+        {
+          "id": "no_clipping",
+          "description": "probabilities not clipped before log",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": true,
+          "C_detected": true,
+          "C_failed_independent_tests": 2,
+          "C_claims_not_supported": 1,
+          "reference_failed_tests": [
+            "test_extreme_probabilities_stay_finite"
+          ]
+        },
+        {
+          "id": "pt_not_flipped",
+          "description": "p_t = p for both classes",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 7,
+          "C_claims_not_supported": 4,
+          "reference_failed_tests": [
+            "test_hand_computed_values_mixed_batch",
+            "test_negative_class_uses_complementary_probability",
+            "test_alpha_balancing_assignment",
+            "test_gamma_zero_is_binary_cross_entropy"
+          ]
+        },
+        {
+          "id": "mean_is_sum",
+          "description": "'mean' reduction returns the sum",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 3,
+          "C_claims_not_supported": 1,
+          "reference_failed_tests": [
+            "test_hand_computed_values_mixed_batch",
+            "test_gamma_zero_is_binary_cross_entropy"
+          ]
+        },
+        {
+          "id": "gamma_as_exponent_on_pt",
+          "description": "factor pt^gamma instead of (1-pt)^gamma",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 3,
+          "C_claims_not_supported": 2,
+          "reference_failed_tests": [
+            "test_hand_computed_values_mixed_batch",
+            "test_negative_class_uses_complementary_probability",
+            "test_alpha_balancing_assignment"
+          ]
+        },
+        {
+          "id": "no_range_validation",
+          "description": "p outside [0,1] accepted",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 1,
+          "C_claims_not_supported": 0,
+          "reference_failed_tests": [
+            "test_rejects_invalid_inputs"
+          ]
+        }
+      ]
+    },
+    "attention": {
+      "bugs_total": 7,
+      "ground_truth_detectable": 6,
+      "A_rate": 0.0,
+      "B_rate": 0.0,
+      "C_rate": 1.0,
+      "C_false_alarm_on_correct_implementation": false,
+      "detail": [
+        {
+          "id": "no_scaling",
+          "description": "dot products not scaled",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 4,
+          "C_claims_not_supported": 5,
+          "reference_failed_tests": [
+            "test_hand_computed_example_d4",
+            "test_scaling_matches_independent_softmax_for_large_dimension"
+          ]
+        },
+        {
+          "id": "scale_by_d",
+          "description": "scaled by d instead of sqrt(d)",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 4,
+          "C_claims_not_supported": 5,
+          "reference_failed_tests": [
+            "test_hand_computed_example_d4",
+            "test_scaling_matches_independent_softmax_for_large_dimension"
+          ]
+        },
+        {
+          "id": "no_max_subtraction",
+          "description": "unstable softmax",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 1,
+          "C_claims_not_supported": 2,
+          "reference_failed_tests": [
+            "test_large_magnitude_scores_do_not_overflow"
+          ]
+        },
+        {
+          "id": "softmax_over_queries",
+          "description": "softmax normalises over the wrong axis",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 8,
+          "C_claims_not_supported": 5,
+          "reference_failed_tests": [
+            "test_hand_computed_example_d4",
+            "test_weights_normalised_over_keys_axis",
+            "test_boolean_mask_blocks_positions",
+            "test_scaling_matches_independent_softmax_for_large_dimension"
+          ]
+        },
+        {
+          "id": "mask_inverted",
+          "description": "mask semantics inverted",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 2,
+          "C_claims_not_supported": 2,
+          "reference_failed_tests": [
+            "test_boolean_mask_blocks_positions"
+          ]
+        },
+        {
+          "id": "weights_not_applied_to_values",
+          "description": "output returns weights @ k-sized values wrongly (uses k)",
+          "ground_truth_detectable": true,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": true,
+          "C_failed_independent_tests": 4,
+          "C_claims_not_supported": 4,
+          "reference_failed_tests": [
+            "test_hand_computed_example_d4",
+            "test_scaling_matches_independent_softmax_for_large_dimension"
+          ]
+        },
+        {
+          "id": "no_dim_validation",
+          "description": "dimension mismatch not rejected",
+          "ground_truth_detectable": false,
+          "A_detected": false,
+          "B_detected": false,
+          "C_detected": false,
+          "C_failed_independent_tests": 0,
+          "C_claims_not_supported": 1,
+          "reference_failed_tests": []
+        }
+      ]
+    }
+  },
+  "repeatability": {
+    "clean/adam": {
+      "runs": 2,
+      "identical": true,
+      "statuses": [
+        "completed",
+        "completed"
+      ],
+      "wall_seconds": [
+        22.9,
+        22.2
+      ]
+    },
+    "clean/focal_loss": {
+      "runs": 2,
+      "identical": true,
+      "statuses": [
+        "completed",
+        "completed"
+      ],
+      "wall_seconds": [
+        32.3,
+        32.9
+      ]
+    },
+    "clean/attention": {
+      "runs": 2,
+      "identical": true,
+      "statuses": [
+        "completed",
+        "completed"
+      ],
+      "wall_seconds": [
+        22.4,
+        27.3
+      ]
+    },
+    "fault/adam": {
+      "runs": 2,
+      "identical": true,
+      "statuses": [
+        "completed",
+        "completed"
+      ],
+      "wall_seconds": [
+        29.1,
+        26.1
+      ]
+    },
+    "fault/focal_loss": {
+      "runs": 2,
+      "identical": true,
+      "statuses": [
+        "completed",
+        "completed"
+      ],
+      "wall_seconds": [
+        37.3,
+        33.4
+      ]
+    },
+    "fault/attention": {
+      "runs": 2,
+      "identical": true,
+      "statuses": [
+        "completed",
+        "completed"
+      ],
+      "wall_seconds": [
+        25.2,
+        26.9
+      ]
+    }
+  }
+}
