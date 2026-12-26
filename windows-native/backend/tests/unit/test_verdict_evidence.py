@@ -358,3 +358,15 @@ def test_amended_test_that_still_fails_without_confirmation_cannot_contradict():
     assert VerificationAgent.invalidated_tests(confirmed, [], tests) == frozenset()
     # without test results the earlier behaviour is unchanged
     assert VerificationAgent.invalidated_tests(amended, []) == frozenset()
+
+
+def test_optional_missing_library_skip_does_not_erase_executed_passes():
+    """Found by the browser E2E on 25 Dec: the offline Adam reference suite has one torch-gated differential test that skips.
+    With 4/4 executed passes the claim was downgraded to 'inconclusive'. Executed evidence decides; the skip is reported only."""
+    skipped = dict(t("skipped", 9), actual="could not import 'torch': No module named 'torch'")
+    v = VerificationAgent.compute_verdicts([dict(CLAIM)], [t("passed", 0), t("passed", 1), skipped], [], False)[0]
+    assert v["verdict"] == "supported" and "2/2 executed tests passed, 1 skipped, 0 errors" in v["evidence_summary"]
+    failing = VerificationAgent.compute_verdicts([dict(CLAIM)], [t("failed", 0), skipped], [], False)[0]
+    assert failing["verdict"] == "contradicted_under_tested_conditions"  # the skip never softens or hardens a real failure
+    only = VerificationAgent.compute_verdicts([dict(CLAIM)], [skipped], [], False)[0]
+    assert only["verdict"] == "inconclusive"  # nothing executed: still explicit, never 'supported' or 'not_tested'

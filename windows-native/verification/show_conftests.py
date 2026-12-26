@@ -1,9 +1,13 @@
 """Read-only: every model-written tests/conftest.py in both stores, and whether it defines fixtures or anything beyond a profile."""
 import sqlite3
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import EVIDENCE, STORAGE  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
-for db in (ROOT / "verification/gemini-evidence/storage/reproforge.db", ROOT / "backend/storage/reproforge.db"):
+for db in (EVIDENCE / "storage/reproforge.db", STORAGE / "reproforge.db"):
     c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     q = ("select f.run_id, f.author, f.content from file_versions f join runs r on r.id=f.run_id "
          "where f.path='tests/conftest.py' and r.provider='gemini'")

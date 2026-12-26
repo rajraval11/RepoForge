@@ -113,3 +113,22 @@ def test_broken_conftest_is_restored_without_an_llm_call(job, monkeypatch):
     assert vm.latest_files(job.run_id)["tests/conftest.py"].content == DEFAULT_CONFTEST
     rep = vm.frozen_test_report(job.run_id)
     assert rep["unrecorded_changes"] == [] and rep["amendments"][0]["author"] == "system"
+
+
+# --- invalid API keywords for the pinned sandbox libraries, corrected before freezing (25 Dec) ------------------------
+BAD_KW = ("import numpy as np\nfrom hypothesis import given, strategies as st\nfrom hypothesis.extra.numpy import arrays\n"
+          "@given(arrays(np.float64, (3,), element_st=st.floats(-1, 1)))\ndef test_a(x):\n    assert np.all(np.abs(x) <= 1)\n")
+GOOD_KW = BAD_KW.replace("element_st=", "elements=")
+
+
+def test_invalid_api_keyword_gets_the_single_pre_freeze_correction(job, monkeypatch):
+    calls = []
+    monkeypatch.setattr(job.ver_agent, "generate_tests", lambda u: _bundle(BAD_KW))
+    monkeypatch.setattr(job.ver_agent, "fix_tests", lambda files, ev, names: (calls.append(ev)
+                                                                               or ({"tests/test_x.py": GOOD_KW}, "elements=")))
+    assert job.n_generate_tests({}) == {} and len(calls) == 1
+    assert "element_st" in calls[0][0] and "not a parameter of arrays" in calls[0][0]
+    assert vm.latest_files(job.run_id)["tests/test_x.py"].content == GOOD_KW
+    with session_scope() as db:
+        rec = RecordRepo(db).get(job.run_id, "test_generation_fix", "api")
+    assert rec["fixed"] == ["tests/test_x.py"] and rec["still_invalid_api_keywords"] == {}

@@ -13,8 +13,23 @@ def test_llm_facing_schemas_are_accepted_by_the_gemini_sdk(model):
     """Gemini's Developer API rejects free-form dicts (additionalProperties); catch regressions offline."""
     genai = pytest.importorskip("google.genai")
     from google.genai import _transformers as tr
-    client = genai.Client(api_key="offline-check-not-a-real-key")
-    tr.t_schema(client._api_client, model)  # raises ValueError for unsupported constructs
+    import asyncio
+    import httpx
+
+    def reject_request(request):
+        pytest.fail("Schema validation must never send a network request")
+
+    # Give both SDK clients an offline transport so machine-specific proxy
+    # dependencies cannot affect a purely local schema transformation.
+    transport = httpx.MockTransport(reject_request)
+    with httpx.Client(transport=transport) as sync:
+        asynchronous = httpx.AsyncClient(transport=transport)
+        try:
+            options = genai.types.HttpOptions(httpx_client=sync, httpx_async_client=asynchronous)
+            with genai.Client(api_key="offline-check-not-a-real-key", http_options=options) as client:
+                tr.t_schema(client._api_client, model)
+        finally:
+            asyncio.run(asynchronous.aclose())
 
 
 def test_experiment_design_round_trips_to_internal_spec():

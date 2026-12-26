@@ -21,15 +21,7 @@ if not errorlevel 1 (
   python -I -S -B run_windows.py %MODE%
   goto done
 )
-rem Optional existing x64 CPython distribution on this PC. No MySQL service is used.
-set "BUNDLED=%ProgramFiles%\MySQL\MySQL Workbench 8.0 CE\swb\shell"
-if exist "%BUNDLED%\lib\Python3.13\python.exe" (
-  echo Using the bundled Windows Python 3.13 interpreter in isolation.
-  set "PATH=%BUNDLED%\bin;%PATH%"
-  "%BUNDLED%\lib\Python3.13\python.exe" -I -S -B run_windows.py %MODE%
-  goto done
-)
-echo Windows Python 3.13 is required. See README.md for the standard setup.
+echo Windows Python 3.13 x64 is required. Install it from python.org or the Microsoft Store, then see README.md.
 pause
 exit /b 1
 :done

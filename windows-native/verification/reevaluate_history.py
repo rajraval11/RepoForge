@@ -11,12 +11,17 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import HISTORICAL_STORAGE  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 from app.agents.verification import VerificationAgent  # noqa: E402
 from app.services.experiment_runner import comparison_outcome  # noqa: E402
 
-ORIG = ROOT.parent / "backend" / "storage"
+ORIG = HISTORICAL_STORAGE
+if not (ORIG / "reproforge.db").is_file():
+    raise SystemExit("Historical evidence is not installed on this PC.")
 files = [ORIG / n for n in ("reproforge.db", "reproforge.db-wal", "reproforge.db-shm") if (ORIG / n).exists()]
 
 

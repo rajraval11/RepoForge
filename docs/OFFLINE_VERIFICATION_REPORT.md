@@ -1,5 +1,9 @@
 # Offline verification report · 24 December 2026
 
+> **Superseded by the 25 December final report.** Counts here are historical. See [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md) for the latest results.
+
+> Historical report. Paths refer to the original testing layout. The [Windows guide](../windows-native/README.md) lists the current locations for saved runs and verification evidence.
+
 > **Superseded counts, later on 24 December.** After the final reliability pass (backend frozen), the suite is **259 collected, 258 passed, 1 skipped, 0 failed** (`windows-native/verification/reports/20261224-180603/`). After genuine Gemini validation it was 248 collected, 247 passed, 1 skipped (`…/20261224-172022/`), and live HTTP checks were 9/9. New since this report:
 > - bounded sandbox output collection;
 > - token-budget reservation and request timeout;

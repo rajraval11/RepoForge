@@ -24,6 +24,7 @@ from ..security.execution_policy import scan_source
 from ..security.path_validation import normalize_relative_path
 from ..services import assumption_registry as areg
 from ..services import sandbox_env as senv
+from ..services import test_audit
 from ..services import code_generator as cg
 from ..services import version_manager as vm
 from ..services.artifact_manager import build_package
@@ -254,6 +255,7 @@ class RunExecutor:
             installed, py, source = senv.libraries(manifest)
             self._libs = (installed, senv.importable(installed))
             self.ver_agent.sandbox_note = senv.prompt_block(installed, py)
+            self.exp_agent.sandbox_note = senv.prompt_block(installed, py, "experiment scripts")
             if manifest:
                 self._put("environment", "environment", {"sandbox": manifest})
             self._sandbox_lib_info = {"installed": installed, "python": py, "source": source, "probe_error": err}
@@ -282,10 +284,15 @@ class RunExecutor:
             if syn:
                 problems[f.path] = f"static policy scan: {syn[0]}"
                 continue
+            issues = []
             missing = senv.unavailable_imports(f.content, allowed)
             if missing:
-                problems[f.path] = (f"imports {missing}, which are NOT installed in the sandbox (installed: "
-                                    f"{', '.join(installed)}); rewrite those checks with NumPy/SciPy")
+                issues.append(f"imports {missing}, which are NOT installed in the sandbox (installed: "
+                              f"{', '.join(installed)}); rewrite those checks with NumPy/SciPy")
+            # keyword arguments that do not exist in the pinned library versions (historical: arrays(element_st=...))
+            issues += senv.invalid_api_keywords(f.content)[:4]
+            if issues:
+                problems[f.path] = "; ".join(issues)
         correction = None
         if problems:  # ONE bounded correction, before anything is frozen or any implementation exists
             originals = {f.path: f.content for f in files if f.path in problems}
@@ -304,14 +311,18 @@ class RunExecutor:
         if correction is not None:
             latest = vm.latest_files(self.run_id)
             residual = {p: senv.unavailable_imports(latest[p].content, allowed) for p in correction["files"] if p in latest}
+            api_left = {p: senv.invalid_api_keywords(latest[p].content) for p in correction["files"] if p in latest}
             correction.update({"fixed": sorted(p for p in correction["corrected"] if p in saved),
                                "still_rejected": [r for r in rep.rejected if r["path"] in problems],
-                               "still_unavailable_imports": {p: m for p, m in residual.items() if m}})
-            key = "syntax" if any(m.startswith("static policy scan") for m in problems.values()) else "dependency"
+                               "still_unavailable_imports": {p: m for p, m in residual.items() if m},
+                               "still_invalid_api_keywords": {p: m for p, m in api_left.items() if m}})
+            key = ("syntax" if any(m.startswith("static policy scan") for m in problems.values()) else
+                   "dependency" if any("NOT installed" in m for m in problems.values()) else "api")
             self._put("test_generation_fix", key, correction)
             self.log(f"Pre-freeze test correction ({key}): fixed {correction['fixed']}; still rejected "
                      f"{[r['path'] for r in correction['still_rejected']] or 'none'}; still importing unavailable libraries "
-                     f"{correction['still_unavailable_imports'] or 'none'}")
+                     f"{correction['still_unavailable_imports'] or 'none'}; still invalid API keywords "
+                     f"{sorted(correction['still_invalid_api_keywords']) or 'none'}")
         if "tests/conftest.py" not in vm.latest_files(self.run_id):
             vm.save_file(self.run_id, "tests/conftest.py", DEFAULT_CONFTEST, role="test", author="system",
                          reason="framework-owned deterministic Hypothesis profile", frozen=True)
@@ -388,11 +399,14 @@ class RunExecutor:
         passed = sum(t.status == "passed" for t in out.results)
         failed = sum(t.status in ("failed", "error") for t in out.results)
         attempt = len(self._list("test_run")) + 1
-        versions = {p: v.version for p, v in vm.latest_files(self.run_id).items() if v.role == "source"}
+        latest = vm.latest_files(self.run_id)
+        versions = {p: v.version for p, v in latest.items() if v.role == "source"}
         self._put("test_run", f"run-{attempt:02d}", {
             "attempt": attempt, "timestamp": utcnow_iso(), "passed": passed, "failed": failed,
             "skipped": len(out.results) - passed - failed, "failing_tests": [t.name for t in out.results if t.status in ("failed", "error")],
-            "source_versions": versions, "duration_s": out.sandbox.duration_s})
+            "passed_tests": [t.name for t in out.results if t.status == "passed"],
+            "source_versions": versions, "test_versions": {p: v.version for p, v in latest.items() if v.role == "test"},
+            "duration_s": out.sandbox.duration_s})
         self.log(f"Tests finished: {passed} passed, {failed} failed/error, {len(out.results) - passed - failed} skipped")
         green = failed == 0 and passed > 0 and not out.collection_error
         return {"tests_green": green, "module_skips": out.module_skips or []}
@@ -412,18 +426,71 @@ class RunExecutor:
             out_sb, coll = out.sandbox, out.collection_error
         d = diagnose_test_failures(tests, out_sb, coll, attempt=max(1, len(self._list("test_run"))),
                                    module_skips=state.get("module_skips") or getattr(out, "module_skips", None))
-        self._put("diagnosis", d.id, d.to_dict())
-        self.log(f"Diagnosis [{d.category}]: {d.summary}")
         dd = d.to_dict()
         runs = self._list("test_run")
+        reverted = (self._revert_regressing_repair(state, runs)
+                    if d.category in ("incorrect_implementation", "numerical_instability") else None)
+        if reverted:
+            # The repair broke paper-derived behaviour that an independent test had already confirmed: undo it and
+            # re-run the unchanged tests on the restored code (no LLM call). See _revert_regressing_repair.
+            dd.update(recommendation="rerun_tests", extra={**(dd.get("extra") or {}), "reverted_repair": reverted})
+            self._put("diagnosis", d.id, dd)
+            self.log(f"Diagnosis [{d.category}]: {d.summary}")
+            return {"diagnosis": dd}
+        attempt_n = max(1, len(runs))
+        failing = [t.model_dump() for t in tests if t.status in ("failed", "error")]
+        objective = (self._objective_defects(failing)
+                     if d.category in ("incorrect_implementation", "numerical_instability") else {})
+        if objective:
+            self._put("test_audit", f"audit-{attempt_n:02d}", {"attempt": attempt_n, "defects": objective,
+                                                               "timestamp": utcnow_iso()})
+            lines = [f"{n}: OBJECTIVE TEST DEFECT ({v['kind']}): {v['evidence']}" for n, v in sorted(objective.items())]
+            if state.get("amendments_done", 0) < T.MAX_TEST_AMENDMENTS:
+                # Objective evidence about the TEST: amend it (recorded, justified) instead of repairing correct code or
+                # asking an LLM whether the test is valid (historical runs 6b931472cf80, b470e726baf9).
+                dd.update(category="test_defect", recommendation="amend_tests", repairable=True,
+                          summary=f"Objective test defect in {sorted(objective)}: the failing assertion cannot be satisfied by "
+                                  "any implementation output (static analysis of the test; no code executed)",
+                          evidence=lines + [e for e in dd.get("evidence", []) if not any(e.startswith(n) for n in objective)],
+                          extra={**(dd.get("extra") or {}), "test_files": sorted({v["file"] for v in objective.values()}),
+                                 "objective_defects": sorted(objective)})
+                self._put("diagnosis", d.id, dd)
+                self.log(f"Diagnosis [test_defect]: objective defect in test(s) {sorted(objective)}; amending the test, "
+                         "not the code")
+                return {"diagnosis": dd}
+            if {t["name"] for t in failing} <= set(objective):
+                self._put("diagnosis", d.id, dd)
+                self.log(f"Test(s) {sorted(objective)} still have objective defects after {T.MAX_TEST_AMENDMENTS} amendments; "
+                         "they are excluded from the verdict (their claims become inconclusive) and no repair is spent on them")
+                return {"diagnosis": dd, "terminate_reason":
+                        f"objective test defect(s) in {sorted(objective)} unresolved after {T.MAX_TEST_AMENDMENTS} amendment(s)"}
+        self._put("diagnosis", d.id, dd)
+        self.log(f"Diagnosis [{d.category}]: {d.summary}")
         reviewed = set(state.get("reviewed_tests") or [])
-        persists = (len(runs) >= 2 and runs[-1]["failing_tests"] and runs[-1]["failing_tests"] == runs[-2]["failing_tests"]
-                    and not set(runs[-1]["failing_tests"]) <= reviewed)
-        if persists and d.category == "incorrect_implementation" and state.get("repair_iter", 0) >= 1 \
+        # Per-test persistence: a test that failed in BOTH of the last two executions (the second after a code repair) is
+        # reviewed even when other tests joined or left the failing set (historical SRH run 6b931472cf80: failing sets
+        # [A], [A, B], [A] never matched exactly, so A was never reviewed and the code was 'repaired' to the textbook formula).
+        repeated = (set(runs[-1]["failing_tests"]) & set(runs[-2]["failing_tests"])) if len(runs) >= 2 else set()
+        repeated -= reviewed | set(objective)
+        if repeated and d.category == "incorrect_implementation" and state.get("repair_iter", 0) >= 1 \
                 and state.get("amendments_done", 0) < T.MAX_TEST_AMENDMENTS:
-            dd["recommendation"] = "review_tests"  # same tests still fail after a code repair: ask the verifier whether the test is valid
-            self.log("The same tests still fail after a repair; requesting independent review of the tests")
+            dd["recommendation"] = "review_tests"  # a test still fails after a code repair: ask the verifier whether it is valid
+            dd["extra"] = {**(dd.get("extra") or {}), "review_targets": sorted(repeated)}
+            self._put("diagnosis", d.id, dd)
+            self.log(f"Test(s) {sorted(repeated)} failed again after a repair; requesting independent review of those tests")
+        if (dd.get("extra") or {}).get("review_first") and set(d.affected_tests) <= reviewed:
+            dd["recommendation"] = "repair"  # the verifier already confirmed these tests: now the code must change
         upd: dict = {"diagnosis": dd}
+        second = self._needs_second_review(state, runs, d.category)
+        if second:
+            # A reviewer-AMENDED test still fails. The amendment itself may have kept the defect (historical LayerNorm run
+            # 7590fcd36eec), so the verifier re-examines exactly those tests once, with the new failure evidence, before any
+            # further code repair. It may confirm the test (failure then counts as evidence), fix it again, or reject it.
+            dd["recommendation"] = "review_tests"
+            self.log(f"Amended test(s) {second} still fail; requesting a second independent review of the amendment")
+            return {**upd, "suspect_reason": "SECOND REVIEW. This test was already amended by an independent review and "
+                    "still fails. Check whether the amendment fixed the original defect, using the new failure evidence; "
+                    "a still-defective test must be corrected, a faithful one confirmed.", "second_review": second}
         if dd["recommendation"] == "review_tests":
             return upd
         if d.category in ("resource_limitation", "dependency_or_environment_failure") and not d.repairable:
@@ -440,6 +507,74 @@ class RunExecutor:
                                        if d.repairable else f"unrepairable failure: {d.category}")
         return upd
 
+    def _needs_second_review(self, state: RunState, runs: list[dict], category: str) -> list[str]:
+        """Failing tests that an independent review already AMENDED, that still fail on a genuine assertion, and that have
+        not had their one second review. Empty when the amendment budget is used up (then the verdict rules already treat
+        an unconfirmed amended test as non-evidence)."""
+        if category not in ("incorrect_implementation", "numerical_instability") or not runs:
+            return []
+        if state.get("amendments_done", 0) >= T.MAX_TEST_AMENDMENTS:
+            return []
+        failing = set(runs[-1].get("failing_tests") or [])
+        amended = {n for r in self._list("test_review") if r.get("test_valid") is False and r.get("amended")
+                   for n in r.get("tests") or []}
+        done = set(state.get("second_review_tests") or [])
+        hit = sorted((failing & amended) - done)
+        return hit if hit and failing <= amended | done else []
+
+    def _objective_defects(self, failing: list[dict]) -> dict[str, dict]:
+        """Static, implementation-free test-defect evidence for failing tests (app/services/test_audit.py)."""
+        if not failing:
+            return {}
+        files = {p: v.content for p, v in vm.latest_files(self.run_id).items()
+                 if v.role == "test" and p != "tests/conftest.py"}
+        return test_audit.objective_defects(files, failing)
+
+    def _revert_regressing_repair(self, state: RunState, runs: list[dict]) -> int | None:
+        """Regression guard for paper-derived behaviour. If the latest code repair made an independent test that PASSED on
+        the previous code fail (same frozen tests, only the source changed), the repair contradicts behaviour the
+        independent tests had already confirmed, typically by changing an equation to satisfy one test. The pre-repair
+        source is restored as a new recorded version and the repair is marked reverted. A repair that fixes a failure
+        without breaking any passing test, i.e. a legitimate correction, is never touched.
+        Historical SRH run 6b931472cf80: repair 1 replaced the paper's beta2**(t/2) with beta2**t 'to satisfy the
+        expected ratio in the test suite', and test_differential_vs_numpy_reference went from passed to failed."""
+        n = state.get("repair_iter", 0)
+        if n < 1 or len(runs) < 2:
+            return None
+        rec = self._get("repair", f"repair-{n}")
+        if not rec or rec.get("reverted") or rec.get("rejected") or not rec.get("files"):
+            return None
+        cur, prev = runs[-1], runs[-2]
+        if "passed_tests" not in prev or prev.get("test_versions") is None or cur.get("test_versions") != prev["test_versions"]:
+            return None  # a test changed between the runs (amendment), so a new failure need not be caused by the code
+        changed = {f["path"]: f["version"] for f in rec["files"]}
+        if any(cur["source_versions"].get(p) != v for p, v in changed.items()) \
+                or any(prev["source_versions"].get(p) == v for p, v in changed.items()):
+            return None  # the two runs are not 'before' and 'after' this repair
+        regressed = sorted(set(prev["passed_tests"]) & set(cur["failing_tests"]))
+        if not regressed:
+            return None
+        restored = []
+        for path in changed:
+            old = prev["source_versions"].get(path)
+            content = vm.get_content(self.run_id, path, old) if old else None
+            if content is None:
+                continue  # a file the repair created: unused once the other files are restored
+            info = vm.save_file(self.run_id, path, content, role="source", author="system",
+                                reason=f"reverted repair {n}: it made previously passing independent test(s) {regressed} fail")
+            restored.append({"path": path, "restored_from_version": old, "version": info.get("version")})
+            emit(self.run_id, "artifact_created", f"Reverted {path} to v{old} content -> v{info.get('version')} (repair {n} "
+                 "broke passing tests)", stage="debugging",
+                 payload={"kind": "source", "path": path, "version": info.get("version"), "reverted_repair": n})
+        if not restored:
+            return None
+        rec.update(reverted=True, regressed_tests=regressed, restored=restored,
+                   notes=(rec.get("notes") or "") + f" | REVERTED by the regression guard: broke {regressed}")
+        self._put("repair", f"repair-{n}", rec)
+        self.log(f"Repair {n} reverted: it made previously passing independent test(s) {regressed} fail, so it contradicts "
+                 "paper-derived behaviour; the pre-repair source is restored and the tests re-run")
+        return n
+
     def n_investigate_env(self, state: RunState) -> dict:
         manifest = self.sandbox.environment_manifest()
         self._put("environment", "environment", {"sandbox": manifest})
@@ -455,6 +590,11 @@ class RunExecutor:
         current = {p: v.content for p, v in vm.latest_files(self.run_id).items() if v.role == "source"}
         failures = [t for t in self._list("test") if t["status"] in ("failed", "error")]
         d = state.get("diagnosis") or {"category": "incorrect_implementation", "summary": "tests failed"}
+        undone = [r for r in self._list("repair") if r.get("reverted")]
+        if undone:  # tell the implementation agent which change was undone, so it does not repeat it
+            note = " ".join(f"Repair {r['iteration']} was REVERTED because it made passing independent test(s) "
+                            f"{r.get('regressed_tests')} fail; do not repeat it." for r in undone)
+            d = {**d, "summary": f"{note} {d.get('summary', '')}"}
         decision = self.impl_agent.repair(u, current, failures, d, n)
         names = [f["name"] for f in failures]
         if decision.test_suspect and not set(names) <= set(state.get("reviewed_tests") or []) \
@@ -539,18 +679,35 @@ class RunExecutor:
         """Independent adjudication of a persistently failing / suspect test by the verification agent (sees no implementation)."""
         tests = self._list("test")
         failing = [t for t in tests if t["status"] in ("failed", "error")]
+        targets = set(((state.get("diagnosis") or {}).get("extra") or {}).get("review_targets") or [])
+        if targets and any(t["name"] in targets for t in failing):
+            failing = [t for t in failing if t["name"] in targets]  # only the tests that failed repeatedly
         latest = vm.latest_files(self.run_id)
         names = [t["name"] for t in failing]
         files = {p: v.content for p, v in latest.items() if v.role == "test" and p != "tests/conftest.py"}
         required = [s["name"] for s in self._list("test_spec")]
         self._sandbox_libraries()
+        objective = self._objective_defects(failing)
+        suspect = state.get("suspect_reason", "")
+        if objective:  # the reviewer sees the objective evidence; it cannot silently overrule it
+            suspect = (suspect + " OBJECTIVE EVIDENCE (static analysis): "
+                       + " ".join(f"{n}: {v['evidence']}" for n, v in sorted(objective.items())))[:1500]
         valid, reason, changed = self.ver_agent.review_failing_test(files, failing, self._understanding()["claims"],
-                                                                    state.get("suspect_reason", ""), required)
+                                                                    suspect, required)
         reviewed = list(dict.fromkeys((state.get("reviewed_tests") or []) + names))
+        second = list(state.get("second_review") or [])
+        if valid and objective:
+            return self._override_review(state, names, objective, reason, reviewed, second)
         self._put("test_review", f"review-{len(self._list('test_review')) + 1}",
                   {"tests": names, "test_valid": valid, "reason": reason, "amended": bool(changed) and not valid,
-                   "timestamp": utcnow_iso()})
-        upd: dict = {"test_review_pending": False, "reviewed_tests": reviewed, "review_amended": False, "suspect_reason": ""}
+                   "second_review": bool(second), "timestamp": utcnow_iso()})
+        upd: dict = {"test_review_pending": False, "reviewed_tests": reviewed, "review_amended": False, "suspect_reason": "",
+                     "second_review": [],
+                     "second_review_tests": list(dict.fromkeys((state.get("second_review_tests") or []) + second))}
+        if second:
+            self.log(f"Second independent review of amended test(s) {second}: "
+                     + ("confirmed as a faithful encoding of the claim" if valid else
+                        "amended again" if changed else "still judged defective; excluded from the verdict"))
         if valid:
             self.log(f"Independent review: failing test(s) {names} faithfully encode the claim; the implementation must change. {reason[:200]}")
             return upd
@@ -566,6 +723,130 @@ class RunExecutor:
         upd.update({"amendments_done": state.get("amendments_done", 0) + 1, "review_amended": True})
         return upd
 
+    def _override_review(self, state: RunState, names: list[str], objective: dict[str, dict], reason: str,
+                         reviewed: list[str], second: list[str]) -> dict:
+        """The LLM reviewer judged a test valid although static analysis shows its failing assertion cannot be satisfied by
+        any implementation output (historical RMS run b470e726baf9: a (4, 6) output compared with a (6,) beta was
+        'faithful'). The objective finding wins and is recorded next to the reviewer's reason; the test is amended once
+        through the normal recorded path, or, with no amendment budget left, excluded from the verdict (inconclusive)."""
+        obj = sorted(objective)
+        others = [n for n in names if n not in objective]
+        base = {"test_review_pending": False, "reviewed_tests": reviewed, "review_amended": False, "suspect_reason": "",
+                "second_review": [],
+                "second_review_tests": list(dict.fromkeys((state.get("second_review_tests") or []) + second))}
+        k = len(self._list("test_review"))
+        if others:
+            k += 1
+            self._put("test_review", f"review-{k}", {"tests": others, "test_valid": True, "reason": reason,
+                                                     "amended": False, "second_review": bool(second), "timestamp": utcnow_iso()})
+        lines = [f"{n}: OBJECTIVE TEST DEFECT ({v['kind']}): {v['evidence']}" for n, v in sorted(objective.items())]
+        upd = dict(base)
+        amended = False
+        if state.get("amendments_done", 0) < T.MAX_TEST_AMENDMENTS:
+            diag = {"id": f"objective-review-{k + 1}", "category": "test_defect", "evidence": lines,
+                    "extra": {"test_files": sorted({v["file"] for v in objective.values()})}}
+            res = self.n_amend_tests({**state, "diagnosis": diag})
+            amended = "terminate_reason" not in res
+            upd.update(res)
+            upd["review_amended"] = amended
+        elif not others:
+            upd["terminate_reason"] = f"objective test defect(s) in {obj} unresolved; no amendment budget left"
+        self._put("test_review", f"review-{k + 1}", {
+            "tests": obj, "test_valid": False, "amended": amended, "objective_override": True, "llm_test_valid": True,
+            "reason": ("OBJECTIVE EVIDENCE OVERRIDES the reviewer's 'valid' judgement. " + " ".join(lines))[:1500]
+                      + f" Reviewer's reason (recorded, not followed): {reason[:400]}",
+            "second_review": bool(second), "timestamp": utcnow_iso()})
+        self.log(f"Independent review judged {obj} valid, but static analysis shows the failing assertion cannot be met by any "
+                 f"implementation output; objective evidence overrides the review ("
+                 + ("test amended with recorded justification)" if amended else "test excluded from the verdict)"))
+        return upd
+
+    def _correct_experiment_syntax(self, plan, rejected: list[dict]) -> None:
+        """ONE bounded correction per experiment script that failed the static syntax check, before anything is
+        pre-registered or executed (historical Gemini run 9ee046fba0c7 lost both experiments to syntax slips). The fix
+        only costs tokens (counted against the run's token budget); the corrected script still passes the same static
+        policy scan and runs only in the sandbox. The design (varied values, seeds, metric) is not touched."""
+        bad = {r["path"]: r["reason"] for r in rejected if "syntax error" in r["reason"]}
+        if not bad:
+            return
+        originals = {s.path: s.content for s in plan.scripts}
+        fixed, records = [], []
+        for path, reason in bad.items():
+            spec = next((s for s in plan.specs if s.script == path), None)
+            if spec is None or path not in originals:
+                records.append({"path": path, "error": reason, "fixed": False, "note": "no experiment uses this script"})
+                continue
+            new, why = self.exp_agent.repair_script(
+                path, originals[path], f"SyntaxError found by the static check before any execution: {reason}", spec)
+            if new:
+                fixed.append(cg.SourceFile(path=path, content=new, rationale=f"syntax correction: {why[:200]}"))
+            records.append({"path": path, "error": reason, "experiment": spec.id, "fixed": bool(new), "note": (why or "")[:300],
+                            "original_sha256": hashlib.sha256(originals[path].encode()).hexdigest()})
+        saved: set[str] = set()
+        if fixed:
+            rep2 = cg.save_bundle(self.run_id, fixed, author="experimentation", reason="pre-registered experiment harness "
+                                  "(syntax corrected once)", allowed_roles={"experiment"})
+            saved = {s["path"] for s in rep2.saved}
+            for r in rep2.rejected:
+                self.log(f"corrected experiment script still rejected: {r['path']}: {r['reason']}")
+        for rec in records:
+            rec["fixed"] = rec["path"] in saved
+        self._put("experiment_generation_fix", "syntax", {"files": records})
+        self.log(f"Experiment script syntax correction: fixed {sorted(saved) or 'none'}; "
+                 f"still rejected {sorted(set(bad) - saved) or 'none'}")
+
+    def _correct_experiment_dependencies(self, plan) -> dict[str, list[str]]:
+        """The same pre-execution sandbox check that generated tests get, applied to saved experiment scripts: imports of
+        libraries absent from the image and keyword arguments that do not exist in the pinned versions. Each offending
+        script gets ONE bounded correction (new recorded version, same static policy scan), before anything runs.
+        Nothing is installed. Regression: historical Gemini attention run e884f8439f55 imported torch, crashed, and the
+        runtime repair kept torch. Returns {script: still-unavailable modules} for scripts that remain unrunnable."""
+        installed, allowed = self._sandbox_libraries()
+        allowed = allowed | {"experiments"}
+        scripts = {p: v.content for p, v in vm.latest_files(self.run_id).items() if v.role == "experiment" and p.endswith(".py")}
+        problems: dict[str, str] = {}
+        for path, content in scripts.items():
+            issues = []
+            missing = senv.unavailable_imports(content, allowed)
+            if missing:
+                issues.append(f"imports {missing}, which are NOT installed in the sandbox (installed: "
+                              f"{', '.join(installed)}); rewrite the computation with NumPy/SciPy and the module under test")
+            issues += senv.invalid_api_keywords(content)[:4]
+            if issues:
+                problems[path] = "; ".join(issues)
+        if not problems:
+            return {}
+        fixed, records = [], []
+        for path, why in problems.items():
+            spec = next((s for s in plan.specs if s.script == path), None)
+            rec = {"path": path, "error": why, "original_sha256": hashlib.sha256(scripts[path].encode()).hexdigest()}
+            if spec is None:
+                records.append({**rec, "note": "no experiment uses this script"})
+                continue
+            new, note = self.exp_agent.repair_script(path, scripts[path], "Found by the static sandbox check BEFORE any "
+                                                     f"execution (nothing has run yet): {why}", spec)
+            if new:
+                fixed.append(cg.SourceFile(path=path, content=new, rationale=f"dependency correction: {(note or '')[:200]}"))
+            records.append({**rec, "experiment": spec.id, "note": (note or "")[:300]})
+        saved: set[str] = set()
+        if fixed:
+            rep = cg.save_bundle(self.run_id, fixed, author="experimentation", reason="pre-registered experiment harness "
+                                 "(sandbox dependencies corrected once before execution)", allowed_roles={"experiment"})
+            saved = {s["path"] for s in rep.saved if s.get("changed", True)}
+            for r in rep.rejected:
+                self.log(f"corrected experiment script rejected: {r['path']}: {r['reason']}")
+        latest = vm.latest_files(self.run_id)
+        still = {p: senv.unavailable_imports(latest[p].content, allowed) for p in problems if p in latest}
+        api_left = {p: senv.invalid_api_keywords(latest[p].content) for p in problems if p in latest}
+        for rec in records:
+            p = rec["path"]
+            rec.update(fixed=p in saved and not still.get(p) and not api_left.get(p),
+                       still_unavailable_imports=still.get(p, []), still_invalid_api_keywords=api_left.get(p, []))
+        self._put("experiment_generation_fix", "dependency", {"files": records})
+        self.log(f"Experiment script pre-execution sandbox check: corrected {sorted(r['path'] for r in records if r['fixed'])}"
+                 f"; still unrunnable {sorted(p for p, m in still.items() if m) or 'none'}")
+        return {p: m for p, m in still.items() if m}
+
     def n_run_experiments(self, state: RunState) -> dict:
         u = self._understanding()
         if not state.get("experiments_designed"):
@@ -575,13 +856,27 @@ class RunExecutor:
                 self.log("Experiments disabled by budget (max_experiments=0)")
                 return {"experiments_designed": True, "pending_experiments": []}
             assumptions = [areg.Assumption(**a) for a in self._list("assumption")]
+            self._sandbox_libraries()  # the experimentation agent is told the exact installed libraries
             plan = self.exp_agent.design(u, assumptions, bool(self._dataset_files()))
             rep = cg.save_bundle(self.run_id, plan.scripts, author="experimentation", reason="pre-registered experiment harness",
                                  allowed_roles={"experiment"})
             for r in rep.rejected:
                 self.log(f"experiment script rejected: {r['path']}: {r['reason']}")
+            self._correct_experiment_syntax(plan, rep.rejected)
+            unrunnable = self._correct_experiment_dependencies(plan)
             have = set(vm.latest_files(self.run_id))
             specs = [s for s in plan.specs if s.script in have]
+            for s in [s for s in specs if s.script in unrunnable]:
+                # recorded honestly instead of executing a script that cannot import in the sandbox
+                self._put("experiment", s.id, Experiment(
+                    id=s.id, hypothesis=s.hypothesis,
+                    configuration={"varied": s.varied, "controlled": s.controlled, "seeds": s.seeds,
+                                   "assumption_id": s.assumption_id, "claim_ids": s.claim_ids, "primary_metric": s.primary_metric},
+                    dataset=s.dataset, seed=None, status="skipped", metrics=None, reported_metrics=s.reported_metrics,
+                    comparison_valid=s.comparison_valid, runtime_seconds=None, logs=None,
+                    conclusion=f"not run: {s.script} imports {unrunnable[s.script]}, which the sandbox image does not provide, "
+                               "and the single pre-execution correction did not remove them").model_dump())
+            specs = [s for s in specs if s.script not in unrunnable]
             specs = self.exp_agent.prioritise(specs, assumptions)
             self._replace("experiment_spec", [(s.id, s.model_dump()) for s in specs])
             self.log("Pre-registered %d experiment design(s) before running any: %s" % (len(specs), [s.id for s in specs]))
@@ -676,6 +971,12 @@ class RunExecutor:
         claims = self._list("claim")
         exps = self._list("experiment")
         invalid = VerificationAgent.invalidated_tests(self._list("test_review"), self._list("test_amendment"), tests)
+        objective = self._objective_defects([t for t in tests if t.get("status") == "failed"])
+        if objective:  # a failure that no implementation output could avoid is not evidence about the paper
+            self._put("test_audit", "final", {"defects": objective, "timestamp": utcnow_iso()})
+            self.log(f"Excluded from verdicts as objectively defective tests (failing assertion cannot be satisfied by any "
+                     f"implementation output): {sorted(objective)}")
+            invalid = invalid | frozenset(objective)
         if invalid:
             self.log(f"Excluded from verdicts as invalid tests (judged defective by independent review and not replaced by a "
                      f"confirmed-valid version; their claims become inconclusive): {sorted(invalid)}")

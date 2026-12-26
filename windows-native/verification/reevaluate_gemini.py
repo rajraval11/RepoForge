@@ -11,12 +11,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import EVIDENCE  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 from app.agents.verification import VerificationAgent  # noqa: E402
 from app.services.test_runner import _TEST_SETUP_DEFECT  # noqa: E402
 
-src = ROOT / "verification" / "gemini-evidence" / "storage"
+src = EVIDENCE / "storage"
 files = [src / n for n in ("reproforge.db", "reproforge.db-wal", "reproforge.db-shm") if (src / n).exists()]
 before = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
 tmp = Path(tempfile.mkdtemp(prefix="rf-gem-re-"))

@@ -5,9 +5,12 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import EVIDENCE, STORAGE  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
-DBS = {"evidence": ROOT / "verification/gemini-evidence/storage/reproforge.db",
-       "launcher": ROOT / "backend/storage/reproforge.db"}
+DBS = {"evidence": EVIDENCE / "storage/reproforge.db",
+       "launcher": STORAGE / "reproforge.db"}
 
 if len(sys.argv) > 1 and sys.argv[1] == "schema":
     c = sqlite3.connect(f"file:{DBS['evidence']}?mode=ro", uri=True)

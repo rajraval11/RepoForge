@@ -1,5 +1,9 @@
 # ReproForge AI · PS15 backend audit
 
+> **Superseded by the 25 December final report.** This file is the historical backend audit. Current status, test counts, remaining work and the completion estimate are in [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md).
+
+> Historical report. Paths refer to the original testing layout. The [Windows guide](../windows-native/README.md) lists the current locations for saved runs and verification evidence.
+
 **24 December 2026 | Windows native implementation | Offline verification**
 
 > **BACKEND FROZEN, 24 December 2026, after the final reliability pass.** See [GEMINI_VALIDATION_REPORT.md](GEMINI_VALIDATION_REPORT.md) §8.
@@ -216,4 +220,4 @@ docker image inspect reproforge-sandbox:latest --format '{{.Id}}'
 2. Only if the image is absent, build the existing Dockerfile with `docker build -t reproforge-sandbox:latest .\backend\sandbox` and repeat the suite. Require the 12 isolation checks and end-to-end Docker checks to run. No host fallback.
 3. Correct the verdict and input defects first, then rerun the offline checks. Launch `.\Start-ReproForge.cmd`. Check health, upload the bundled Adam PDF and rehearse cancel, resume, SSE reconnect, claim and version inspection, report and ZIP through the actual client.
 4. When separately authorized for free-tier model use, confirm model availability and remaining quota. Use isolated storage, verify positive and negative controls, and keep run IDs, input hashes, tokens, errors, cache status and raw comparisons. Stop at quota limits. Label any offline fallback explicitly.
-5. Use [Windows setup](windows-native/README.md) on a clean machine. Publish a reviewed source selection only. The project root was not a Git repository. The active-file pattern scan found no matching Google key, GitHub token or private-key header. It cannot certify private state or remote history. Exclude private settings, environments, storage, logs, dated private reports and rollback ZIP. Review sample PDFs, evidence and machine identifiers before publishing. The historical WSL setup and old verification report remain available in the local rollback ZIP.
+5. Use [Windows setup](../windows-native/README.md) on a clean machine. Publish a reviewed source selection only. The project root was not a Git repository. The active-file pattern scan found no matching Google key, GitHub token or private-key header. It cannot certify private state or remote history. Exclude private settings, environments, storage, logs, dated private reports and rollback ZIP. Review sample PDFs, evidence and machine identifiers before publishing. The historical WSL setup and old verification report remain available in the local rollback ZIP.

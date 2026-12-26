@@ -287,11 +287,20 @@ SPEC = {
     "title": "Adaptive Moment Estimation (Adam)",
     "detect": [r"\badam\b", r"bias[- ]correct", r"moving averages? of the gradient", r"squared gradient"],
     "equations": [
-        {"id": "eq-adam-m", "pattern": r"^\s*m_t\s*=", "description": "First-moment (mean) exponential moving average"},
-        {"id": "eq-adam-v", "pattern": r"^\s*v_t\s*=", "description": "Second-moment (uncentered variance) moving average"},
-        {"id": "eq-adam-mhat", "pattern": r"^\s*mhat_t\s*=", "description": "Bias-corrected first moment"},
-        {"id": "eq-adam-vhat", "pattern": r"^\s*vhat_t\s*=", "description": "Bias-corrected second moment"},
-        {"id": "eq-adam-update", "pattern": r"^\s*theta_t\s*=", "description": "Parameter update rule"},
+        # "pattern": ASCII form used by the synthetic benchmark PDFs. "math": structural pattern on the normalize_math()
+        # form of LaTeX-typeset PDFs (real arXiv paper: 'mt ←β1 · mt−1 + (1 −β1) · gt', hat rendered as a leading 'b').
+        # The math patterns require the right-hand-side structure, not just the symbol, so prose cannot match them.
+        {"id": "eq-adam-m", "pattern": r"^\s*m_t\s*=", "description": "First-moment (mean) exponential moving average",
+         "math": r"^m_?t = beta_?1 \* m_?\{?t-1\}? \+ \(1 - beta_?1\) \* g_?t\b"},
+        {"id": "eq-adam-v", "pattern": r"^\s*v_t\s*=", "description": "Second-moment (uncentered variance) moving average",
+         "math": r"^v_?t = beta_?2 \* v_?\{?t-1\}? \+ \(1 - beta_?2\) \* g"},
+        {"id": "eq-adam-mhat", "pattern": r"^\s*mhat_t\s*=", "description": "Bias-corrected first moment",
+         # exponent t: 'beta1^t' (ASCII) or 'betat 1' (PDF: superscript t, then the wrapped subscript 1)
+         "math": r"^(?:bm|mhat|m hat)_?t = m_?t ?/ ?\(1 - beta(?:_?1\^\{?t\}?|t ?1)\)"},
+        {"id": "eq-adam-vhat", "pattern": r"^\s*vhat_t\s*=", "description": "Bias-corrected second moment",
+         "math": r"^(?:bv|vhat|v hat)_?t = v_?t ?/ ?\(1 - beta(?:_?2\^\{?t\}?|t ?2)\)"},
+        {"id": "eq-adam-update", "pattern": r"^\s*theta_t\s*=", "description": "Parameter update rule",
+         "math": r"^theta_?t = theta_?\{?t-1\}? - alpha \* (?:bm|mhat|m)_?t ?/ ?\(sqrt"},
     ],
     "claims": [
         {"id": "claim-adam-moments", "pattern": r"exponential moving averages? of the gradient",
@@ -300,7 +309,7 @@ SPEC = {
         {"id": "claim-adam-bias-correction", "pattern": r"biased towards zero",
          "statement": "Zero-initialised moment estimates are biased towards zero and are corrected by dividing by (1 - beta^t).",
          "equations": ["eq-adam-mhat", "eq-adam-vhat"]},
-        {"id": "claim-adam-bounded-step", "pattern": r"approximately bounded by the step size",
+        {"id": "claim-adam-bounded-step", "pattern": r"approximately bounded by the step ?size",
          "statement": "The per-step update magnitude is approximately bounded by the step size alpha.",
          "equations": ["eq-adam-update"]},
         {"id": "claim-adam-scale-invariance", "pattern": r"invariant to rescaling",

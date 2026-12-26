@@ -1,10 +1,10 @@
 # Windows migration and verification · 23 December 2026
 
-**Archive note, 24 December 2026.** The pre-migration source now lives in the local `../backend/legacy-source.zip`. This report describes the migration at the time it was tested. See [current verification](../BACKEND_REMAINING_WORK.md) for the newer results.
+**Archive update, 25 December 2026.** The previous implementation is stored outside the project in private history. It is no longer required at startup. This is a historical migration record. See [current verification](../docs/BACKEND_REMAINING_WORK.md) for the subsequent results.
 
 ## Outcome
 
-The native Windows backend starts with no LangGraph, LangSmith or meteorjson in its runtime. The original backend and historical evidence remain in the sibling `backend` folder. Only the `windows-native` copy changes runtime behavior. This workspace has no Git history, so the separate copy provides rollback.
+The native Windows backend starts with no LangGraph, LangSmith or meteorjson in its runtime. The Windows launcher uses its own pinned dependencies.
 
 ## Dependency audit
 
@@ -28,7 +28,7 @@ A crash during a step can cause that unfinished step to be repeated. External ca
 
 ## Measurements
 
-[Full pytest XML](offline-tests.xml) records **122 collected, 97 passed, 25 skipped, 0 failed and 0 errors**. The Windows launcher independently repeated the result. No skipped case counts as a pass.
+The original pytest XML in private history (`offline-tests.xml`) records **122 collected, 97 passed, 25 skipped, 0 failed and 0 errors**. The Windows launcher independently repeated the result. No skipped case counts as a pass.
 
 | Area | Passed | Skipped |
 |---|---:|---:|

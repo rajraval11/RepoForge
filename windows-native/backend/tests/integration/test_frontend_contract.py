@@ -79,12 +79,13 @@ def test_download_is_a_valid_zip_with_actual_results(client, finished):
 
 
 def test_cors_preflight_for_frontend_origins(client):
-    for origin in ("http://localhost:5173", "http://localhost:3000"):
+    for origin in ("http://localhost:5173",):
         r = client.options("/api/v1/projects", headers={"Origin": origin, "Access-Control-Request-Method": "POST",
                                                         "Access-Control-Request-Headers": "content-type"})
         assert r.status_code == 200 and r.headers["access-control-allow-origin"] == origin
-    bad = client.options("/api/v1/projects", headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "POST"})
-    assert "access-control-allow-origin" not in bad.headers
+    for other in ("http://evil.example", "http://localhost:3000"):  # 3000 belonged to the retired Express server
+        bad = client.options("/api/v1/projects", headers={"Origin": other, "Access-Control-Request-Method": "POST"})
+        assert "access-control-allow-origin" not in bad.headers
 
 
 def test_openapi_exposes_the_agreed_contract(client):

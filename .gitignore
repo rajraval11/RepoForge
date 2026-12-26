@@ -1,10 +1,12 @@
-# secrets and local state - never commit
+# Private settings, local data and installed environments
 .env
 *.env
+.env.*
 !.env.example
-backend/.venv/
-backend/storage/
-backend/benchmarks/results/storage_*/
+**/.venv/
+**/node_modules/
+**/storage/
+**/dist/
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -12,13 +14,12 @@ __pycache__/
 *.db
 *.db-wal
 *.db-shm
+*.zip
+*.log
 
-# Local recovery files, run evidence and private environments
-/backend/legacy-source.zip
+# Keep local recovery material out of Git if restored here.
+/backend/benchmarks/results/storage_*/
 /backend/logs/
 /backend/reports/
 /backend/demo_output/
 /backend/scripts/
-**/.venv/
-.env.*
-!.env.example

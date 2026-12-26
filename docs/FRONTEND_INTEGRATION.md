@@ -1,5 +1,13 @@
 # Frontend integration on port 5173
 
+> **Integration status, 25 December 2026.** The React frontend in `frontend/` talks only to this FastAPI service; the old Express server and simulated results are gone. It was verified in a real browser (Edge) against a real backend and Docker: 17-step journey in `frontend/e2e/journey.mjs`, and all 18 saved genuine Gemini runs on all four screens with `frontend/e2e/saved-runs.mjs`. See [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md) section K.
+> - **Routing:** the screen and run id live in the URL hash (`#/workbench/run-abc`), so refresh and the back button return to the same place.
+> - **Endpoints used:** health, projects, runs, run, cancel, resume, paper, extraction, claims, graph, files, file, versions, tests, experiments, assumptions, report, download, events. The extraction is requested only after the extraction stage finishes (run progress 0.18 or more).
+> - **Status colours:** green = supported, passed, completed; amber = partial, partially supported, inconclusive; red = contradicted, failed, error; blue = queued, running; grey = not tested, skipped, cancelled.
+> - **Evidence graph:** the Visual Explorer draws the run's real nodes and links (equations, claims, code, tests, experiments, assumptions) and colours them by their recorded verdict or status.
+> - **Report fields used by the UI:** `scope`, `provider` (`{name, model}`), `limitations`, `test_runs`, `diagnoses`, `repairs`, `test_amendments`, `summary`.
+> - **CORS:** only `http://localhost:5173` is allowed by default. Open the UI at `localhost`, not `127.0.0.1`.
+
 > **The backend is frozen as of 24 December 2026** (final reliability pass, [GEMINI_VALIDATION_REPORT.md](GEMINI_VALIDATION_REPORT.md) §8). No route, schema field or event type changed in that pass, so the contract below is final. These behavior changes affect what the UI shows:
 > - **Claims:** a claim whose tests could not run because a library is missing is now `inconclusive` (it was `not_tested`). Tests the reviewer rewrote that still fail unconfirmed also give `inconclusive`. `verdict_reason` reads "test errors or invalid tests prevented evaluation of this claim".
 > - **`tests/conftest.py`:** always has `author: "system"` in `/files` and the file history. Show it as framework-owned, not as model output.

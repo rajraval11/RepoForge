@@ -3,7 +3,10 @@ import json
 import sys
 from pathlib import Path
 
-log = Path(__file__).with_name("gemini-evidence") / "live.jsonl"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import EVIDENCE  # noqa: E402
+
+log = EVIDENCE / "live.jsonl"
 rows = [json.loads(l) for l in log.read_text(encoding="utf-8").splitlines() if l.strip()]
 r = [x for x in rows if x["step"] == sys.argv[1]][-1]
 llm = r.get("llm") or {}

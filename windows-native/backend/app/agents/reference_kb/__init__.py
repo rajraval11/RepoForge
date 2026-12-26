@@ -37,7 +37,19 @@ def _understand(ctx):
                     "offline reference provider could not recognise this paper (supported: " + ", ".join(SPECS) + "); "
                     "configure GEMINI_API_KEY for general extraction"],
                 "requirements": []}
-    return build_understanding(paper, SPECS[aid])
+    u = build_understanding(paper, SPECS[aid])
+    missing = [e["id"] for e in SPECS[aid]["equations"] if e["id"] not in {x["id"] for x in u["equations"]}]
+    if missing:
+        # The paper resembles a known algorithm but its equations differ (e.g. a variant). The scripted provider only
+        # knows the textbook form, so running it would test the WRONG mathematics and could report it as supported.
+        return {"algorithm_id": None, "title": paper.title, "scope": "component_level", "equations": [], "claims": [],
+                "components": [], "missing_details": [], "datasets": [], "metrics": [], "reported_results": [],
+                "warnings": list(paper.injection_warnings) + [
+                    f"offline reference provider: this paper resembles {aid!r} but its equations {missing} were not found "
+                    "in the form the scripted knowledge base implements, so no scripted implementation is run; "
+                    "configure GEMINI_API_KEY for this paper"],
+                "requirements": []}
+    return u
 
 
 def _plan(ctx):

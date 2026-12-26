@@ -113,15 +113,18 @@ class VerificationAgent:
         if invalid_tests:  # a reviewer-rejected test is non-evidence: treated exactly like a test that could not run
             tests = [dict(t, status="error") if t.get("name") in invalid_tests and t.get("status") in ("passed", "failed")
                      else t for t in tests]
-        # A test skipped because it needs a library the sandbox lacks is an INVALID test, not a deliberate skip: the claim
-        # it covers could not be evaluated, so it counts like an error (-> inconclusive), never as quietly 'not tested'.
         from ..services.failure_diagnosis import _MISSING_LIB
-        tests = [dict(t, status="error") if t.get("status") == "skipped" and _MISSING_LIB.search(t.get("actual") or "")
-                 else t for t in tests]
         out = []
         for c in claims:
             lt = [t for t in tests if c["id"] in (t.get("claim_ids") or [])]
             ran = [t for t in lt if t.get("status") in ("passed", "failed")]  # only executed assertions are evidence
+            if not ran:
+                # A test skipped because it needs a library the sandbox lacks is an INVALID test, not a deliberate skip. When
+                # NOTHING else covers the claim it could not be evaluated -> counts like an error (inconclusive), never as
+                # quietly 'not_tested'. When other executed tests exist, the claim is judged on them and the skip is only
+                # reported (an optional differential check must not erase 4/4 executed passes).
+                lt = [dict(t, status="error") if t.get("status") == "skipped" and _MISSING_LIB.search(t.get("actual") or "")
+                      else t for t in lt]
             errors = sum(t.get("status") == "error" for t in lt)
             skipped = sum(t.get("status") == "skipped" for t in lt)
             passed = [t for t in ran if t["status"] == "passed"]

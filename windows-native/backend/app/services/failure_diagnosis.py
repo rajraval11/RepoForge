@@ -20,6 +20,7 @@ _MODULE = re.compile(r"No module named '([\w\.]+)'")
 _IMPORT_NAME = re.compile(r"cannot import name '(\w+)'")
 
 
+_SHAPE = re.compile(r"\(shapes \([0-9, ]*\), \([0-9, ]*\) mismatch\)")  # numpy.testing assert_allclose/array_equal
 _COLLECT_BLOCK = re.compile(r"_{3,}\s*ERROR collecting (tests/\S+\.py)\s*_{3,}\n(.*?)(?=\n_{3,}\s|\n={3,}|\Z)", re.S)
 _TEST_ERR = re.compile(r"^E\s+(TypeError|SyntaxError|NameError|AttributeError|IndentationError|ValueError|"
                        r"hypothesis\.errors\.InvalidArgument|InvalidArgument|ImportError|ModuleNotFoundError)", re.M)
@@ -132,6 +133,15 @@ def diagnose_test_failures(results: list, sandbox, collection_error: bool, attem
     if _CODE.search(blob) or collection_error:
         return Diagnosis(did, "incorrect_implementation", "Runtime/syntax error in generated code",
                          [l.strip() for l in blob.splitlines() if "Error" in l][:4], names, True, "repair")
+    if failing and all(_SHAPE.search((r.error or "") + " " + (r.actual or "")) for r in failing):
+        # Every failure is an array-SHAPE mismatch inside the test's own comparison (historical Gemini runs 9adc44658473
+        # and 594a42e04827 compared a (1, 4) result with a (4,) row of equal values and 'repaired' correct code twice).
+        # This can be a test bug or an interface bug, so the independent verifier adjudicates FIRST (once); if it confirms
+        # the test, the implementation is repaired and the failure remains evidence. Nothing is weakened or excused.
+        return Diagnosis(did, "incorrect_implementation", "Array shapes differ in the tests' comparisons; the independent "
+                         "verifier checks whether the test compares like with like before the code is changed",
+                         [f"{r.name}: {_SHAPE.search((r.error or '') + ' ' + (r.actual or '')).group(0)}" for r in failing][:5],
+                         names, True, "review_tests", {"review_first": True})
     return Diagnosis(did, "incorrect_implementation",
                      "Independent tests asserting paper-derived properties failed (implementation deviates from specification)",
                      [f"{r.name}: {r.actual}" for r in failing][:5], names, True, "repair")

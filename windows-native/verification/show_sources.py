@@ -4,7 +4,10 @@ import sqlite3
 import sys
 from pathlib import Path
 
-ev = Path(__file__).with_name("gemini-evidence")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import EVIDENCE  # noqa: E402
+
+ev = EVIDENCE
 rid = sys.argv[1]
 c = sqlite3.connect(f"file:{ev / 'storage' / 'reproforge.db'}?mode=ro", uri=True)
 for path, version, role, content in c.execute(

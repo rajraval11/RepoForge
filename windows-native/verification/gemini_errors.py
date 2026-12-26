@@ -3,11 +3,15 @@ import json
 import re
 import sqlite3
 from collections import Counter
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import EVIDENCE, STORAGE  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 cnt = Counter()
-for db in (ROOT / "verification/gemini-evidence/storage/reproforge.db", ROOT / "backend/storage/reproforge.db"):
+for db in (EVIDENCE / "storage/reproforge.db", STORAGE / "reproforge.db"):
     c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     for (d,) in c.execute("select data from records where kind='llm_call'"):
         x = json.loads(d)

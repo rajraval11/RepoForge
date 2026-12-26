@@ -1,0 +1,266 @@
+{
+ "run_id": "run-b470e726baf9",
+ "files": [
+  {
+   "path": "tests/test_centered_rms_norm.py",
+   "version": 1,
+   "author": "verification",
+   "reason": "pre-freeze correction: Fixed the invalid syntax in `test_output_shape_and_independence` by adding the parameter `x` and restoring the function name properly after `def`. No assertions or tolerances were weakened.",
+   "content": "import numpy as np\nimport pytest\nfrom hypothesis import given, strategies as st\nfrom hypothesis.extra.numpy import arrays\nfrom reproduction.centered_rms_norm import centered_rms_norm\n\n@given(\n    arrays(np.float64, (5, 10), elements=st.floats(min_value=-100.0, max_value=100.0, allow_nan=False, allow_infinity=False))\n)\n@pytest.mark.hypothesis\ndef test_output_shape_and_independence(x):\n    out_full = centered_rms_norm(x)\n    assert out_full.shape == x.shape\n    \n    # Test independence: result for single row must match result when part of batch\n    out_single = centered_rms_norm(x[0:1])\n    np.testing.assert_allclose(out_single[0], out_full[0], atol=1e-12, rtol=1e-12)\n\n@pytest.mark.mathematical\ndef test_constant_example_maps_to_beta():\n    x = np.ones((4, 6)) * 5.0\n    gamma = np.ones(6)\n    beta = np.zeros(6)\n    out = centered_rms_norm(x, gamma=gamma, beta=beta, eps=1e-3)\n    np.testing.assert_allclose(out, beta, atol=1e-12, rtol=1e-12)\n\n@pytest.mark.mathematical\ndef test_zero_mean_unit_rms_large_spread():\n    rng = np.random.default_rng(42)\n    x = rng.normal(loc=10.0, scale=50.0, size=(10, 1000))\n    out = centered_rms_norm(x, eps=1e-5)\n    # Check mean close to 0 and RMS close to 1 along the last axis\n    means = np.mean(out, axis=-1)\n    rms = np.sqrt(np.mean(out**2, axis=-1))\n    np.testing.assert_allclose(means, 0.0, atol=1e-2)\n    np.testing.assert_allclose(rms, 1.0, atol=1e-2)\n\n@pytest.mark.differential\ndef test_differential_vs_numpy_reference():\n    rng = np.random.default_rng(123)\n    x = rng.normal(size=(3, 8))\n    gamma = rng.uniform(0.5, 1.5, size=(8,))\n    beta = rng.uniform(-1.0, 1.0, size=(8,))\n    eps = 1e-2\n    \n    # NumPy reference\n    mu = np.mean(x, axis=-1, keepdims=True)\n    r = np.sqrt(np.mean((x - mu)**2, axis=-1, keepdims=True))\n    expected = gamma * (x - mu) / (r + eps) + beta\n    \n    out = centered_rms_norm(x, gamma=gamma, beta=beta, eps=eps)\n    np.testing.assert_allclose(out, expected, atol=1e-12, rtol=1e-12)\n\n@pytest.mark.stability\ndef test_numerical_stability_extreme_magnitudes():\n    x = np.array([[1e10, 2e10, 3e10]], dtype=np.float64)\n    out = centered_rms_norm(x, eps=1e-3)\n    assert np.all(np.isfinite(out))\n\n@pytest.mark.boundary\ndef test_default_gamma_beta_and_eps():\n    x = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])\n    out_default = centered_rms_norm(x)\n    mu = np.mean(x, axis=-1, keepdims=True)\n    r = np.sqrt(np.mean((x - mu)**2, axis=-1, keepdims=True))\n    expected = (x - mu) / (r + 1e-3)\n    np.testing.assert_allclose(out_default, expected, atol=1e-12, rtol=1e-12)\n"
+  },
+  {
+   "path": "tests/conftest.py",
+   "version": 1,
+   "author": "system",
+   "reason": "framework-owned deterministic Hypothesis profile",
+   "content": "from hypothesis import settings, HealthCheck\nsettings.register_profile(\"repro\", derandomize=True, max_examples=50, deadline=None,\n                          suppress_health_check=list(HealthCheck))\nsettings.load_profile(\"repro\")\n"
+  },
+  {
+   "path": "reproduction/__init__.py",
+   "version": 1,
+   "author": "implementation",
+   "reason": "initial implementation",
+   "content": ""
+  },
+  {
+   "path": "reproduction/centered_rms_norm.py",
+   "version": 1,
+   "author": "implementation",
+   "reason": "initial implementation",
+   "content": "import numpy as np\n\ndef centered_rms_norm(x, gamma=None, beta=None, eps=1e-3):\n    \"\"\"\n    Centered RMS Normalization along the last axis.\n    \n    Equations:\n        mu = mean(x)\n        r = sqrt(mean((x - mu)^2))\n        y = gamma * (x - mu) / (r + epsilon) + beta\n    \"\"\"\n    x = np.asarray(x, dtype=float)\n    last_dim = x.shape[-1]\n    \n    # mu = mean(x) along the last axis\n    mu = np.mean(x, axis=-1, keepdims=True)\n    \n    # r = sqrt(mean((x - mu)^2)) along the last axis\n    var = np.mean((x - mu) ** 2, axis=-1, keepdims=True)\n    r = np.sqrt(var)\n    \n    # Handle gamma and beta defaults\n    if gamma is None:\n        gamma = np.ones(last_dim, dtype=float)\n    else:\n        gamma = np.asarray(gamma, dtype=float)\n        \n    if beta is None:\n        beta = np.zeros(last_dim, dtype=float)\n    else:\n        beta = np.asarray(beta, dtype=float)\n        \n    # Broadcast gamma and beta to match x if needed\n    # They have the size of the last axis, so reshaping or broadcasting works automatically if 1D\n    \n    # y = gamma * (x - mu) / (r + epsilon) + beta\n    y = gamma * (x - mu) / (r + eps) + beta\n    return y\n"
+  },
+  {
+   "path": "reproduction/centered_rms_norm.py",
+   "version": 2,
+   "author": "implementation",
+   "reason": "Ensure the returned array shape strictly matches x by reshaping or squeezing matching dimensions properly.",
+   "content": "import numpy as np\n\ndef centered_rms_norm(x, gamma=None, beta=None, eps=1e-3):\n    \"\"\"\n    Centered RMS Normalization along the last axis.\n    \n    Equations:\n        mu = mean(x)\n        r = sqrt(mean((x - mu)^2))\n        y = gamma * (x - mu) / (r + epsilon) + beta\n    \"\"\"\n    x = np.asarray(x, dtype=float)\n    last_dim = x.shape[-1]\n    \n    # mu = mean(x) along the last axis\n    mu = np.mean(x, axis=-1, keepdims=True)\n    \n    # r = sqrt(mean((x - mu)^2)) along the last axis\n    var = np.mean((x - mu) ** 2, axis=-1, keepdims=True)\n    r = np.sqrt(var)\n    \n    # Handle gamma and beta defaults\n    if gamma is None:\n        gamma = np.ones(last_dim, dtype=float)\n    else:\n        gamma = np.asarray(gamma, dtype=float)\n        \n    if beta is None:\n        beta = np.zeros(last_dim, dtype=float)\n    else:\n        beta = np.asarray(beta, dtype=float)\n        \n    # y = gamma * (x - mu) / (r + eps) + beta\n    y = gamma * (x - mu) / (r + eps) + beta\n    \n    # Ensure output has exact shape of x\n    return np.reshape(y, x.shape)\n"
+  },
+  {
+   "path": "reproduction/centered_rms_norm.py",
+   "version": 3,
+   "author": "implementation",
+   "reason": "Implements centered_rms_norm according to the equations and shapes requirements.",
+   "content": "import numpy as np\n\ndef centered_rms_norm(x, gamma=None, beta=None, eps=1e-3):\n    \"\"\"\n    Centered RMS Normalization along the last axis.\n    \n    Equations:\n        mu = mean(x)\n        r = sqrt(mean((x - mu)^2))\n        y = gamma * (x - mu) / (r + epsilon) + beta\n    \"\"\"\n    x = np.asarray(x, dtype=float)\n    last_dim = x.shape[-1]\n    \n    # mu = mean(x) along the last axis\n    mu = np.mean(x, axis=-1, keepdims=True)\n    \n    # r = sqrt(mean((x - mu)^2)) along the last axis\n    var = np.mean((x - mu) ** 2, axis=-1, keepdims=True)\n    r = np.sqrt(var)\n    \n    # Handle gamma and beta defaults\n    if gamma is None:\n        gamma = np.ones(last_dim, dtype=float)\n    else:\n        gamma = np.asarray(gamma, dtype=float)\n        \n    if beta is None:\n        beta = np.zeros(last_dim, dtype=float)\n    else:\n        beta = np.asarray(beta, dtype=float)\n        \n    # y = gamma * (x - mu) / (r + eps) + beta\n    y = gamma * (x - mu) / (r + eps) + beta\n    \n    return y\n"
+  }
+ ],
+ "tests": [
+  {
+   "id": "test-test_output_shape_and_independence",
+   "name": "test_output_shape_and_independence",
+   "category": "mathematical",
+   "claim_ids": [],
+   "status": "passed",
+   "expected": null,
+   "actual": "passed",
+   "duration_ms": 138.0,
+   "error": null
+  },
+  {
+   "id": "test-test_constant_example_maps_to_beta",
+   "name": "test_constant_example_maps_to_beta",
+   "category": "mathematical",
+   "claim_ids": [
+    "claim_spread_comparable_epsilon"
+   ],
+   "status": "failed",
+   "expected": "Constant example maps exactly to beta.",
+   "actual": "AssertionError: ",
+   "duration_ms": 1.0,
+   "error": "AssertionError: \nNot equal to tolerance rtol=1e-12, atol=1e-12\n\n(shapes (4, 6), (6,) mismatch)\n x: array([[0., 0., 0., 0., 0., 0.],\n       [0., 0., 0., 0., 0., 0.],\n       [0., 0., 0., 0., 0., 0.],\n       [0., 0., 0., 0., 0., 0.]])\n y: array([0., 0., 0., 0., 0., 0.])\ntests/test_centered_rms_norm.py:25: in test_constant_example_maps_to_beta\n    np.testing.assert_allclose(out, beta, atol=1e-12, rtol=1e-12)\n/usr/local/lib/python3.11/contextlib.py:81: in inner\n    return func(*args, **kwds)\nE   AssertionError: \nE   Not equal to tolerance rtol=1e-12, atol=1e-12\nE   \nE   (shapes (4, 6), (6,) mismatch)\nE    x: array([[0., 0., 0., 0., 0., 0.],\nE          [0., 0., 0., 0., 0., 0.],\nE          [0., 0., 0., 0., 0., 0.],\nE          [0., 0., 0., 0., 0., 0.]])\nE    y: array([0., 0., 0., 0., 0., 0.])"
+  },
+  {
+   "id": "test-test_zero_mean_unit_rms_large_spread",
+   "name": "test_zero_mean_unit_rms_large_spread",
+   "category": "mathematical",
+   "claim_ids": [
+    "claim_zero_mean_unit_rms"
+   ],
+   "status": "passed",
+   "expected": "Output has zero mean and unit root mean square for large spread features.",
+   "actual": "passed",
+   "duration_ms": 1.0,
+   "error": null
+  },
+  {
+   "id": "test-test_differential_vs_numpy_reference",
+   "name": "test_differential_vs_numpy_reference",
+   "category": "differential",
+   "claim_ids": [
+    "claim_zero_mean_unit_rms",
+    "claim_spread_comparable_epsilon"
+   ],
+   "status": "passed",
+   "expected": "Matches direct numpy evaluation of the equations.",
+   "actual": "passed",
+   "duration_ms": 0.0,
+   "error": null
+  },
+  {
+   "id": "test-test_numerical_stability_extreme_magnitudes",
+   "name": "test_numerical_stability_extreme_magnitudes",
+   "category": "stability",
+   "claim_ids": [
+    "claim_zero_mean_unit_rms"
+   ],
+   "status": "passed",
+   "expected": "Finite outputs for extreme magnitude inputs.",
+   "actual": "passed",
+   "duration_ms": 0.0,
+   "error": null
+  },
+  {
+   "id": "test-test_default_gamma_beta_and_eps",
+   "name": "test_default_gamma_beta_and_eps",
+   "category": "boundary",
+   "claim_ids": [
+    "claim_spread_comparable_epsilon"
+   ],
+   "status": "passed",
+   "expected": "Correct application of default parameters.",
+   "actual": "passed",
+   "duration_ms": 1.0,
+   "error": null
+  }
+ ],
+ "test_runs": [
+  {
+   "attempt": 1,
+   "timestamp": "2026-12-25T18:53:02.739+00:00",
+   "passed": 5,
+   "failed": 1,
+   "skipped": 0,
+   "failing_tests": [
+    "test_constant_example_maps_to_beta"
+   ],
+   "source_versions": {
+    "reproduction/__init__.py": 1,
+    "reproduction/centered_rms_norm.py": 1
+   },
+   "duration_s": 1.748
+  },
+  {
+   "attempt": 2,
+   "timestamp": "2026-12-25T18:53:08.961+00:00",
+   "passed": 5,
+   "failed": 1,
+   "skipped": 0,
+   "failing_tests": [
+    "test_constant_example_maps_to_beta"
+   ],
+   "source_versions": {
+    "reproduction/__init__.py": 1,
+    "reproduction/centered_rms_norm.py": 2
+   },
+   "duration_s": 1.701
+  },
+  {
+   "attempt": 3,
+   "timestamp": "2026-12-25T18:53:12.656+00:00",
+   "passed": 5,
+   "failed": 1,
+   "skipped": 0,
+   "failing_tests": [
+    "test_constant_example_maps_to_beta"
+   ],
+   "source_versions": {
+    "reproduction/__init__.py": 1,
+    "reproduction/centered_rms_norm.py": 3
+   },
+   "duration_s": 1.715
+  }
+ ],
+ "diagnoses": [
+  {
+   "id": "diag-1",
+   "category": "incorrect_implementation",
+   "summary": "Array shapes differ in the tests' comparisons; the independent verifier checks whether the test compares like with like before the code is changed",
+   "evidence": [
+    "test_constant_example_maps_to_beta: (shapes (4, 6), (6,) mismatch)"
+   ],
+   "affected_tests": [
+    "test_constant_example_maps_to_beta"
+   ],
+   "repairable": true,
+   "recommendation": "review_tests",
+   "extra": {
+    "review_first": true
+   }
+  },
+  {
+   "id": "diag-2",
+   "category": "incorrect_implementation",
+   "summary": "Array shapes differ in the tests' comparisons; the independent verifier checks whether the test compares like with like before the code is changed",
+   "evidence": [
+    "test_constant_example_maps_to_beta: (shapes (4, 6), (6,) mismatch)"
+   ],
+   "affected_tests": [
+    "test_constant_example_maps_to_beta"
+   ],
+   "repairable": true,
+   "recommendation": "review_tests",
+   "extra": {
+    "review_first": true
+   }
+  },
+  {
+   "id": "diag-3",
+   "category": "incorrect_implementation",
+   "summary": "Array shapes differ in the tests' comparisons; the independent verifier checks whether the test compares like with like before the code is changed",
+   "evidence": [
+    "test_constant_example_maps_to_beta: (shapes (4, 6), (6,) mismatch)"
+   ],
+   "affected_tests": [
+    "test_constant_example_maps_to_beta"
+   ],
+   "repairable": true,
+   "recommendation": "review_tests",
+   "extra": {
+    "review_first": true
+   }
+  }
+ ],
+ "repairs": [
+  {
+   "iteration": 1,
+   "root_cause": "The function kept dimensions (`keepdims=True`) for `mu` and `r` during calculation for broadcasting, but applied `gamma` and `beta` as 1D arrays which caused the output shape to retain the singleton trailing dimension if `x` was 2D or higher, or broadcasted to `(..., last_dim)` where `beta` was compared against `(4, 6)` as `(6,)` due to shape squeezing in test assertions or expectations. Squeezing or adjusting the broadcasting properly ensures `y` matches the input shape `x` exactly.",
+   "diagnosis": "incorrect_implementation",
+   "files": [
+    {
+     "path": "reproduction/centered_rms_norm.py",
+     "version": 2,
+     "sha256": "b5c713ed91dc5d22ec550c4c4d42936911cf3497303375dec8ba19ab77c1fb3e",
+     "changed": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "iteration": 2,
+   "root_cause": "The implementation correctly uses keepdims=True for mu, var, and r so that broadcasting with gamma and beta (which are shape (6,)) works correctly, but this results in output shape (4, 6) matching x, while the test expected a squeezed 1D shape (6,) for a single-sample or improperly asserted test expectation.",
+   "diagnosis": "incorrect_implementation",
+   "files": [
+    {
+     "path": "reproduction/centered_rms_norm.py",
+     "version": 3,
+     "sha256": "8b9aab8d4f04245a95d33ad9e88f11fb441424407170b4b86820b5999d60c4dc",
+     "changed": true
+    }
+   ],
+   "notes": ""
+  }
+ ],
+ "reviews": [
+  {
+   "tests": [
+    "test_constant_example_maps_to_beta"
+   ],
+   "test_valid": true,
+   "reason": "The test_constant_example_maps_to_beta test correctly verifies the claim that a constant example (where spread is zero, hence comparable to or smaller than epsilon) maps exactly to beta. The failure shows a shape/broadcast or implementation error in the function under test (returning a 2D array of shape (4, 6) compared against a 1D array of shape (6,), or failing to correctly handle broadcasting of beta/gamma across batches), so the test is valid and the implementation must be corrected.",
+   "amended": false,
+   "second_review": false,
+   "timestamp": "2026-12-25T18:53:04.017+00:00"
+  }
+ ],
+ "experiments": []
+}

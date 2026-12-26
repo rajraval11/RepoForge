@@ -26,7 +26,15 @@ def test_safe_join_blocks_symlink_escape(tmp_path):
     try:
         (base / "link").symlink_to(outside, target_is_directory=True)
     except OSError:
-        pytest.skip("symlinks not permitted on this system")
+        # Windows without the symlink privilege: a directory junction is the same escape and needs no privilege.
+        import os
+        import subprocess
+        if os.name != "nt":
+            pytest.skip("symlinks not permitted on this system")
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(base / "link"), str(outside)], capture_output=True)
+        if made.returncode != 0:
+            pytest.skip("neither symlinks nor directory junctions could be created")
+    assert (base / "link").resolve() == outside.resolve()  # the link really points outside the base directory
     with pytest.raises(UnsafePathError):
         safe_join(base, "link/secret.txt")
 

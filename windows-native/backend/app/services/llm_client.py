@@ -136,10 +136,7 @@ class GeminiClient(LLMClient):
                 return out
             except (ValidationError, KeyError, TypeError):
                 pass  # stale entry (schema changed): fall through to a real call
-        # Reserve the worst case BEFORE sending: prompt estimate (~3 chars/token, deliberately high) + the task's output cap.
-        # A call that could push usage past the run budget is never started, so in-flight overshoot is bounded by the
-        # estimate error instead of a whole response.
-        self._check_budget(len(system + prompt) // 3 + TASKS.get(task, ("unknown", 4000))[1])
+        output_cap = TASKS.get(task, ("unknown", 4000))[1]
         from google.genai import types
         parts: list[Any] = [prompt]
         for img in images or []:
@@ -147,6 +144,17 @@ class GeminiClient(LLMClient):
         last_err: Exception | None = None
         attempt = 0
         while attempt < 3:
+            # Schema validation retries can have both a longer prompt and a
+            # smaller remaining budget than the first generation.
+            if getattr(self, "strict_text_budget", False):
+                if any(not isinstance(part, str) for part in parts):
+                    raise BudgetExceeded("The staged text-only budget does not cover media inputs")
+                # Conservative local reservation for the text-only benchmark:
+                # UTF-8 bytes including schema, framing allowance and full output.
+                request = system + "".join(parts) + json.dumps(schema.model_json_schema())
+                self._check_budget(len(request.encode("utf-8")) + 256 + output_cap)
+            else:
+                self._check_budget(len(system + parts[0]) // 3 + output_cap)
             t0 = time.time()
             p_tok = o_tok = 0
             cfg = self._config(types, schema, system, task)

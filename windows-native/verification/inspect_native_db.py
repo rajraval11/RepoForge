@@ -1,8 +1,12 @@
 """Read-only look at the native SQLite database (no writes; opened with mode=ro)."""
 import sqlite3
+import sys
 from pathlib import Path
 
-p = Path(__file__).resolve().parents[1] / "backend" / "storage" / "reproforge.db"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import STORAGE  # noqa: E402
+
+p = STORAGE / "reproforge.db"
 print("exists", p.exists())
 if p.exists():
     c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)

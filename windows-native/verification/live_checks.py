@@ -9,7 +9,6 @@
 """
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import os
@@ -23,10 +22,12 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import PACKAGES, VENV_PACKAGES  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
-key = hashlib.sha256((BACKEND / "requirements.windows.lock.txt").read_bytes()).hexdigest()[:16]
-site.addsitedir(str(Path(os.environ["LOCALAPPDATA"]) / "ReproForge" / "native-packages" / key))
+site.addsitedir(str(VENV_PACKAGES if VENV_PACKAGES.is_dir() else PACKAGES))
 import docker  # noqa: E402
 import httpx  # noqa: E402
 
@@ -56,12 +57,22 @@ def start_server(fault=False):
     global server
     env = dict(os.environ, RF_VERIFY_STORAGE=str(STORAGE), RF_VERIFY_FAULT="true" if fault else "false")
     env.pop("GEMINI_API_KEY", None)
+    # Refuse to run against a server we did not start. Otherwise every check would silently test someone else's process
+    # (25 Dec: two overlapping invocations shared port 8000 and the second reported failures caused by the first).
+    try:
+        httpx.get(API + "/health", timeout=2)
+        raise SystemExit("Port 8000 is already serving. Stop that server (or a concurrent live_checks run) first.")
+    except httpx.HTTPError:
+        pass
     log = open(STORAGE / "server.log", "ab")
     server = subprocess.Popen([sys.executable, "-I", "-S", "-B", str(ROOT / "verification" / "serve_temp.py")], env=env,
                               cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT)
     for _ in range(120):
         try:
             if httpx.get(API + "/health", timeout=2).status_code == 200:
+                time.sleep(0.5)
+                if server.poll() is not None:  # healthy answer came from another process; ours failed to bind
+                    raise RuntimeError("our server exited (port taken by another process); see " + str(STORAGE / "server.log"))
                 return
         except httpx.HTTPError:
             pass

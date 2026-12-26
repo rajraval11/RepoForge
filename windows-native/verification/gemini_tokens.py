@@ -1,11 +1,15 @@
 """Exact Gemini token accounting from persisted per-attempt telemetry in BOTH stores (read-only)."""
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import EVIDENCE, STORAGE  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
-stores = {"harness": ROOT / "verification" / "gemini-evidence" / "storage" / "reproforge.db",
-          "launcher (HTTP demo)": ROOT / "backend" / "storage" / "reproforge.db"}
+stores = {"harness": EVIDENCE / "storage" / "reproforge.db",
+          "launcher (HTTP demo)": STORAGE / "reproforge.db"}
 grand = {"runs": 0, "attempts": 0, "failed": 0, "cache_hits": 0, "prompt": 0, "output": 0, "saved": 0}
 for name, db in stores.items():
     c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)

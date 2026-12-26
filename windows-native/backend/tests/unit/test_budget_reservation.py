@@ -40,3 +40,27 @@ def test_call_within_reservation_is_sent_and_accounted(tmp_path, monkeypatch):
     c = _client(budget=10_000, tmp_path=tmp_path, monkeypatch=monkeypatch)
     c.structured("plan", ImplementationPlan, "sys", "prompt")
     assert c._client.models.calls == 1 and c.usage.total == 150
+
+
+def test_retry_rechecks_remaining_tokens(tmp_path, monkeypatch):
+    c = _client(1600, tmp_path, monkeypatch)
+    models = c._client.models
+    original = models.generate_content
+
+    def invalid(**kwargs):
+        response = original(**kwargs)
+        response.text = "{}"
+        return response
+
+    monkeypatch.setattr(models, "generate_content", invalid)
+    with pytest.raises(BudgetExceeded):
+        c.structured("plan", ImplementationPlan, "sys", "prompt")
+    assert models.calls == 1 and c.usage.total == 150
+
+
+def test_strict_benchmark_reserves_input_and_schema(tmp_path, monkeypatch):
+    c = _client(1700, tmp_path, monkeypatch)
+    c.strict_text_budget = True
+    with pytest.raises(BudgetExceeded):
+        c.structured("plan", ImplementationPlan, "sys", "prompt")
+    assert c._client.models.calls == 0

@@ -63,3 +63,60 @@ def test_broken_conftest_is_a_harness_defect_not_an_implementation_bug():
     d = diagnose_test_failures(tests, SandboxResult("pytest", 4, out, "", False, False, 1.0), True, 1)
     assert d.category == "test_defect" and d.recommendation == "amend_tests"
     assert d.extra["test_files"] == ["tests/conftest.py"]
+
+
+# --- API keyword check against the pinned sandbox versions (25 Dec) -------------------------------------------------
+def test_invalid_api_keywords_seen_in_historical_gemini_tests_are_caught():
+    src = ("import numpy as np\nfrom hypothesis import given, settings, strategies as st\n"
+           "from hypothesis.extra import numpy as hnp\nimport hypothesis.extra.numpy as npst\n"
+           "@given(hnp.arrays(np.float64, (3,), element_strategy=st.floats(-1, 1)))\n"        # run 3f258310102f
+           "def test_a(x): pass\n"
+           "@given(npst.arrays(np.float64, 3, element_st=st.floats(allow_inf=False)))\n"     # 79127e5944fe, history
+           "def test_b(x): np.testing.assert_allclose(x, x, rtol=1e-6, abs_tol=0)\n"
+           "settings(derender=True)\n")                                                       # aeb167f79d92
+    found = senv.invalid_api_keywords(src)
+    assert sorted(f.split("(")[0] + "(" + f.split("(")[1].split("=")[0] for f in found) == sorted([
+        "arrays(element_strategy", "arrays(element_st", "floats(allow_inf", "assert_allclose(abs_tol", "settings(derender"])
+    assert all("not a parameter" in f for f in found)
+
+
+def test_valid_calls_and_user_defined_functions_are_not_flagged():
+    ok = ("import numpy as np\nfrom hypothesis import settings, strategies as st\nfrom hypothesis.extra.numpy import arrays\n"
+          "x = arrays(np.float32, (2, 3), elements=st.floats(-1, 1, width=32, allow_nan=False, allow_infinity=False))\n"
+          "settings(derandomize=True, deadline=None, max_examples=50)\n"
+          "np.testing.assert_allclose(1.0, 1.0, rtol=1e-7, atol=0)\n"
+          "def floats(allow_inf=True): return 1.0\nfloats(allow_inf=False)\n")   # a local helper named floats is fine
+    assert senv.invalid_api_keywords(ok) == []
+    assert senv.invalid_api_keywords("def broken(:\n") == []
+
+
+def test_shape_mismatch_is_reviewed_before_any_code_repair():
+    """Historical runs 9adc44658473 / 594a42e04827: assert_allclose of a (1, 4) result against a (4,) row."""
+    msg = "AssertionError: \nNot equal to tolerance rtol=1e-05, atol=1e-05\n\n(shapes (1, 4), (4,) mismatch)\n x: array([[1.7]])"
+    t = TestResult(id="t1", name="t1", category="property", claim_ids=["c1"], status="failed", expected=None,
+                   actual="AssertionError: ", duration_ms=1.0, error=msg)
+    d = diagnose_test_failures([t], SandboxResult("pytest", 1, "", "", False, False, 1.0), False, 1)
+    assert d.recommendation == "review_tests" and d.extra == {"review_first": True} and "(shapes (1, 4), (4,) mismatch)" in d.evidence[0]
+    other = t.model_copy(update={"error": "AssertionError: assert 0.5 == 0.25"})
+    assert diagnose_test_failures([t, other], SandboxResult("pytest", 1, "", "", False, False, 1.0), False, 1).recommendation == "repair"
+
+
+def test_api_keyword_table_matches_the_sandbox_image():
+    """The table must describe the PINNED versions, so it is compared with the real signatures inside the image."""
+    import json
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    from ..conftest import docker_ready
+    if not docker_ready():
+        pytest.skip("Docker daemon / sandbox image not available")
+    probe = Path(__file__).resolve().parents[3] / "verification"
+    out = subprocess.run(["docker", "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL", "--user",
+                          "10001:10001", "--entrypoint", "python", "-v", f"{probe}:/v:ro", "reproforge-sandbox:latest",
+                          "/v/sandbox_signatures.py"], capture_output=True, text=True, timeout=120)
+    real = json.loads(out.stdout)
+    assert real["hypothesis"] == senv.PINNED["hypothesis"] and real["numpy"] == senv.PINNED["numpy"]
+    for name, allowed in senv.API_KEYWORDS.items():
+        assert set(real[name]) == allowed, name

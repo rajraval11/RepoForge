@@ -2,7 +2,6 @@
 
     py -3.13 -I -S -B verification\\run_script.py scripts\\verify_migrations.py [args...]
 """
-import hashlib
 import os
 import runpy
 import site
@@ -10,10 +9,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_paths import PACKAGES, VENV_PACKAGES  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
-key = hashlib.sha256((BACKEND / "requirements.windows.lock.txt").read_bytes()).hexdigest()[:16]
-site.addsitedir(str(Path(os.environ["LOCALAPPDATA"]) / "ReproForge" / "native-packages" / key))
+site.addsitedir(str(VENV_PACKAGES if VENV_PACKAGES.is_dir() else PACKAGES))
 os.chdir(BACKEND)
 sys.path.insert(0, str(BACKEND))
 os.environ.setdefault("STORAGE_DIR", tempfile.mkdtemp(prefix="rf-verify-"))

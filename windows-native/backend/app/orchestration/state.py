@@ -20,5 +20,7 @@ class RunState(TypedDict, total=False):
     suspect_reason: str
     reviewed_tests: list[str]
     review_amended: bool
+    second_review: list[str]        # amended tests that still fail and are queued for their second review
+    second_review_tests: list[str]  # tests already given the one second review after their amendment still failed
     terminate_reason: str | None  # set when the run must stop early -> partial report
     blocked_by_environment: bool

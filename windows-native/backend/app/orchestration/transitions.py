@@ -34,6 +34,8 @@ def after_evaluate(s: RunState, max_repairs: int) -> str:
     if s.get("tests_green"):
         return "run_experiments"
     d = s.get("diagnosis") or {}
+    if d.get("recommendation") == "rerun_tests":  # a regressing repair was reverted: test the restored code (no LLM)
+        return "run_tests"
     if d.get("recommendation") == "review_tests":
         if s.get("amendments_done", 0) < MAX_TEST_AMENDMENTS:
             return "review_tests"

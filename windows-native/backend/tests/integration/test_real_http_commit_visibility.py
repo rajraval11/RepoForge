@@ -30,15 +30,20 @@ def live():
                             stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}/api/v1"
     try:
-        for _ in range(120):
-            try:
-                if httpx.get(base + "/health", timeout=2).status_code == 200:
-                    break
-            except httpx.HTTPError:
+        # Keep the temporary PDFs and datasets on the loopback connection.
+        with httpx.Client(base_url=base, transport=httpx.HTTPTransport(), timeout=30) as client:
+            for _ in range(120):
+                if proc.poll() is not None:
+                    pytest.fail(f"temporary server exited with code {proc.returncode}")
+                try:
+                    if client.get("/health", timeout=2).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    pass
                 time.sleep(0.5)
-        else:
-            pytest.fail("server did not start")
-        yield base
+            else:
+                pytest.fail("server did not start")
+            yield client
     finally:
         proc.terminate()
         proc.wait(30)
@@ -46,12 +51,11 @@ def live():
 
 def test_create_then_immediately_use_project_over_real_http(live):
     pdf = (PAPERS / "layernorm_heldout.pdf").read_bytes()
-    with httpx.Client(base_url=live, timeout=30) as c:
-        for i in range(40):  # the original failure appeared in 2 of 5 live sequences
-            pid = c.post("/projects", json={"name": f"race {i}"}).json()["id"]
-            r = c.post(f"/projects/{pid}/paper", files={"file": ("p.pdf", pdf, "application/pdf")})
-            assert r.status_code == 201, (i, r.text)
-            assert c.get(f"/projects/{pid}").json()["paper_filename"] == "p.pdf", i
-            ds = c.post(f"/projects/{pid}/dataset", files={"file": ("d.csv", b"a\n1\n", "text/csv")})
-            assert ds.status_code == 201, (i, ds.text)
-            assert c.get(f"/projects/{pid}/paper").json()["dataset_filename"] == "d.csv", i
+    for i in range(40):  # the original failure appeared in 2 of 5 live sequences
+        pid = live.post("/projects", json={"name": f"race {i}"}).json()["id"]
+        r = live.post(f"/projects/{pid}/paper", files={"file": ("p.pdf", pdf, "application/pdf")})
+        assert r.status_code == 201, (i, r.text)
+        assert live.get(f"/projects/{pid}").json()["paper_filename"] == "p.pdf", i
+        ds = live.post(f"/projects/{pid}/dataset", files={"file": ("d.csv", b"a\n1\n", "text/csv")})
+        assert ds.status_code == 201, (i, ds.text)
+        assert live.get(f"/projects/{pid}/paper").json()["dataset_filename"] == "d.csv", i

@@ -31,4 +31,6 @@ MISSING LIBRARIES: never import, importorskip or skip on a library that is not l
 
 CONDITIONAL CLAIMS: when a claim holds only under a stated condition, assert it only under that condition (restrict generated inputs or use the case-wise bound); never assert a conditional bound for all inputs.
 
+COMPARISONS: compare like with like. Both sides of assert_allclose must come from the same inputs and have the same shape; when comparing one example with a row of a batch, build the batch FROM that example and index both results the same way (out_single[0] vs out_batch[0]).
+
 ARRAY INPUTS: generate arrays with hypothesis.extra.numpy.arrays (fixed or bounded shapes, float dtype, allow_nan=False, allow_infinity=False) or numpy directly. Its signature is `arrays(dtype, shape, *, elements=None, fill=None, unique=False)`; the element strategy keyword is exactly `elements=`. Never build ragged nested Python lists, which make object arrays and crash inside the test.

@@ -10,7 +10,7 @@ import re
 import sympy as sp
 from sympy.parsing.sympy_parser import parse_expr, standard_transformations
 
-from .pdf_parser import ParsedPaper, normalize_ws
+from .pdf_parser import ParsedPaper, math_lines, normalize_ws
 
 ALLOWED_FUNCS = {"sqrt": sp.sqrt, "exp": sp.exp, "log": sp.log, "ln": sp.log, "sin": sp.sin, "cos": sp.cos,
                  "tanh": sp.tanh, "abs": sp.Abs, "softmax": sp.Function("softmax")}
@@ -66,8 +66,9 @@ def candidate_equations(paper: ParsedPaper) -> list[tuple[int, str]]:
     """Heuristic equation-like lines (page, text) used as LLM hints and for grounding checks."""
     out: list[tuple[int, str]] = []
     for p in paper.pages:
-        for ln in p.text.splitlines():
-            ln = ln.strip()
+        for verbatim, norm in math_lines(p.text):
+            # algorithm-box assignments ('mt ←β1 · mt−1 + ...') are only recognisable after normalize_math()
+            ln = norm if ("←" in verbatim or "⟵" in verbatim) else verbatim.strip()
             if _EQ_LINE.match(ln) and re.search(r"[A-Za-z]\w*\s*[=]\s*.*[\w)]", ln) and not ln.endswith("."):
-                out.append((p.number, normalize_ws(ln)))
+                out.append((p.number, verbatim))  # hints stay verbatim; the model sees exactly what the PDF says
     return out

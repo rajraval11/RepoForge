@@ -19,6 +19,11 @@ from app.agents.reference_kb.common import detect_algorithm
 from app.schemas.agent_io import CodeBundle, RepairDecision
 from app.services.pdf_parser import parse_pdf
 
+from .hard.tasks import TASKS as HARD_TASKS
+
+# Interface contracts every condition receives: the reference-KB algorithms plus the hard-benchmark variants.
+TASK_SPECS: dict[str, dict] = {**SPECS, **{k: {"requirements": t["requirements"]} for k, t in HARD_TASKS.items()}}
+
 SNAP_CALLS = {
     "adam": '''
 import numpy as np
@@ -56,6 +61,7 @@ def compute():
     return {"o": o.tolist(), "w": w.tolist(), "o2": o2.tolist(), "w2": w2.tolist()}
 ''',
 }
+SNAP_CALLS.update({k: t["snap"] for k, t in HARD_TASKS.items()})
 
 
 def _prompt(paper_text: str, spec: dict) -> str:
@@ -67,7 +73,7 @@ def condition_a(llm, paper_pdf: bytes, algo: str | None = None) -> tuple[dict[st
     """Single prompt -> code. Returns (sources, meta)."""
     paper = parse_pdf(paper_pdf)
     aid = algo or detect_algorithm(paper, SPECS)
-    spec = SPECS.get(aid or "")
+    spec = TASK_SPECS.get(aid or "")
     t0 = time.time()
     if spec is None:  # offline provider cannot read unknown papers; the call would fail
         raise RuntimeError("unsupported by the offline provider")
@@ -119,7 +125,7 @@ def condition_b(llm, sandbox, paper_pdf: bytes, algo: str | None = None, max_rep
     while not ok and repairs < max_repairs:
         dec = llm.structured("repair_code", RepairDecision, load_prompt("implementation"),
                              "The implementation crashed during the smoke test. Repair these files.\n"
-                             + json.dumps(sources) + "\n" + _prompt("", SPECS[aid]),
+                             + json.dumps(sources) + "\n" + _prompt("", TASK_SPECS[aid]),
                              context={"algorithm_id": aid, "failing_tests": ["test_smoke_and_characterization"]})
         sources.update({f.path: f.content for f in dec.files})
         repairs += 1

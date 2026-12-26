@@ -85,7 +85,7 @@ def render(name: str, spec: dict) -> Path:
     for blocks in spec["pages"]:
         page = doc.new_page()
         y = 60
-        page.insert_text((50, 36), BANNER, fontsize=7.5, color=(0.5, 0.1, 0.1))
+        page.insert_text((50, 36), spec.get("banner", BANNER), fontsize=7.5, color=(0.5, 0.1, 0.1))
         if doc.page_count == 1:
             page.insert_text((50, y), spec["title"], fontsize=15)
             y += 34
