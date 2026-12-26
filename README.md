@@ -18,7 +18,7 @@ Prerequisites: Windows Python 3.13 x64, Node.js 24, Docker Desktop. Then double-
 .\Start-ReproForge.cmd
 ```
 
-It checks the prerequisites, starts Docker Desktop if needed, starts the backend (offline provider) and the frontend in two windows, and opens <http://localhost:5173>. It never enables Gemini and never uses model quota. `.\Start-ReproForge.cmd --check` only checks. Close the two windows to stop.
+The default launch checks prerequisites, starts Docker Desktop if needed, starts the offline backend and frontend in two windows, and opens <http://localhost:5173>. It uses no model quota. `.\Start-ReproForge.cmd --check` only checks. Close both windows to stop.
 
 First time on a new PC: follow [Clean installation](windows-native/README.md#clean-installation-on-another-pc), then run the launcher. It runs `npm ci` and offers to build the sandbox image (`docker build -t reproforge-sandbox:latest windows-native\backend\sandbox`) when missing.
 
@@ -29,7 +29,9 @@ Open the app, upload `windows-native/backend/benchmarks/papers/adam.pdf`, press 
 | Mode | What generates code and tests | Cost | How to start |
 |---|---|---|---|
 | **Offline reference** (default) | A scripted knowledge base for Adam, focal loss and scaled dot-product attention. **Not an LLM.** Everything after generation (Docker execution, verdicts, experiments, reports, ZIP) is real. | none | `Start-ReproForge.cmd` |
-| **Gemini** | Google Gemini generates interpretations, tests, code and repairs for uploaded papers. Scope and library restrictions apply. | free-tier quota | See [backend setup](windows-native/README.md) and confirm the project is on the free tier first. |
+| **Gemini** | Google Gemini generates interpretations, tests, code and repairs for uploaded papers. Scope and library restrictions apply. | free-tier quota | `.\Start-ReproForge.cmd --gemini` |
+
+To switch modes, wait for active runs to finish, close the two ReproForge terminals and leave Docker Desktop running. Run the desired command from the project root. For Gemini, confirm the project is on the free tier before answering Y. The launcher cannot check billing or quota. Keep `GEMINI_API_KEY` and `GEMINI_MODEL` in the [private backend settings](windows-native/README.md). The launcher checks which provider the server loaded. Only a new run can confirm live model access. The browser asks before sending paper content to Gemini. Stop at the first quota error.
 
 Every report states which provider produced it. The "Interactive examples" in the UI are separate, clearly labeled illustrations and never produce reports.
 
@@ -65,7 +67,7 @@ Results, evidence and honest limitations: **[docs/FINAL_VERIFICATION_REPORT.md](
 
 | Location | Purpose |
 |---|---|
-| `Start-ReproForge.cmd` | One-click launcher (offline mode) |
+| `Start-ReproForge.cmd` | Windows launcher, offline by default with an optional Gemini mode |
 | `windows-native/` | FastAPI backend, agents, orchestrator, Docker sandbox, tests, verification tools |
 | `frontend/` | React + TypeScript + Vite + Tailwind interface, browser tests in `e2e/` |
 | `docs/` | Final verification report, API contract, frontend integration, benchmark, demo script, historical reports |

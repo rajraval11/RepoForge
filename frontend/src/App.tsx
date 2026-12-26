@@ -1,5 +1,6 @@
-import {Component,type ReactNode,lazy,Suspense,useEffect,useMemo,useState} from 'react'
-import {Menu,RefreshCw,Settings,X} from 'lucide-react'
+import {toneOf} from './lib/status'
+import {Component,type ReactNode,lazy,Suspense,useEffect,useRef,useMemo,useState} from 'react'
+import {Menu,RefreshCw,Settings,X,FolderOpen,ArrowUpRight,ChevronDown,Container,Search} from 'lucide-react'
 import {Sidebar,type NavItem} from './components/Sidebar'
 import {Launchpad} from './workspaces/Launchpad'
 import {Workbench} from './workspaces/Workbench'
@@ -40,36 +41,79 @@ const tabs:NavItem[]=[
  {id:'lab-bench',label:'Validation Lab',description:'Review independent tests, experiments and uncertainty.'},
  {id:'passport-arena',label:'Results & Reports',description:'Read the final report and download the reproduction package.'}
 ]
-function History({api,open}:{api:Client;open:(id:string)=>void}){
+function History({api,open,configure}:{api:Client;open:(id:string)=>void;configure:()=>void}){
  const [projects,setProjects]=useState<Project[]>([])
  const [runs,setRuns]=useState<Run[]>([])
  const [project,select]=useState('')
  const [error,fail]=useState('')
+ const [loading,setLoading]=useState(true)
+ const [filter,setFilter]=useState('')
+ const [runsPending,setRunsPending]=useState(false)
+ const [runsError,setRunsError]=useState('')
  const [reload,refresh]=useState(0)
  useEffect(()=>{
    let stop=false
-   fail('')
+   fail('');setLoading(true)
    api.projects().then(p=>{if(!stop)setProjects(p)}).catch(e=>{if(!stop)fail(String(e))})
+      .finally(()=>{if(!stop)setLoading(false)})
    return ()=>{stop=true}
  },[api,reload])
  useEffect(()=>{
    let stop=false
-   setRuns([])
-   if(project)api.runs(project).then(rows=>{if(!stop)setRuns(rows)}).catch(e=>{if(!stop)fail(String(e))})
+   setRuns([]);setRunsError('')
+   if(project){
+     setRunsPending(true)
+     api.runs(project).then(rows=>{if(!stop)setRuns(rows)}).catch(e=>{if(!stop)setRunsError(String(e))})
+       .finally(()=>{if(!stop)setRunsPending(false)})
+   }
    return ()=>{stop=true}
  },[api,project,reload])
- return <section className="panel">
-   <div className="row"><h2>Saved projects</h2><button className="action" onClick={()=>refresh(x=>x+1)}><RefreshCw size={13}/> Refresh</button></div>
-   {error&&<p className="notice">{error}</p>}
-   {!projects.length&&!error&&<p className="muted">Runs saved by FastAPI will appear here.</p>}
-   {projects.map(p=><div className="record" key={p.id}>
-     <div className="row"><div><strong>{p.name}</strong><p className="muted">{p.status} · {new Date(p.updated_at).toLocaleString()}</p></div>
-       {p.latest_run_id?<div className="flex gap-2">
-         <button className="action" onClick={()=>select(project===p.id?'':p.id)}>{project===p.id?'Hide history':'All runs'}</button>
-         <button className="action" onClick={()=>open(p.latest_run_id!)}>Open latest</button></div>:<span className="muted">No runs</span>}</div>
-     {project===p.id&&runs.map(r=><button key={r.id} className="block underline py-1 text-left" onClick={()=>open(r.id)}>{r.id} · {r.status} · {new Date(r.created_at).toLocaleString()}</button>)}
-   </div>)}
+ const query=projects.length>3?filter.trim().toLowerCase():''
+ const matches=projects.filter(p=>[p.name,p.paper_filename,p.latest_run_id,p.status].some(v=>v?.toLowerCase().includes(query)))
+ return <section className="panel history">
+   <div className="panel-title"><FolderOpen size={19}/><h2>Saved projects</h2>
+     {!loading&&!error&&projects.length>0&&<span className="project-count">{projects.length}</span>}
+     <button className="icon-btn" aria-label="Refresh saved projects" title="Refresh saved projects" disabled={loading} onClick={()=>refresh(x=>x+1)}>
+       <RefreshCw size={16} className={loading?'animate-spin':''}/>
+     </button>
+   </div>
+   {loading||error||!projects.length?<div className="history-empty">
+     <div className="empty-art"><FolderOpen size={34}/></div>
+     <strong>{loading?'Loading projects…':error?'Projects unavailable':'No saved projects yet'}</strong>
+     {!loading&&(error?<><p>Check your server connection to load saved projects.</p>
+       <button className="text-link" onClick={configure}>Connection settings <ArrowUpRight size={15}/></button></>:
+       <p>Your projects and run history will appear here after you start a run.</p>)}
+   </div>:<>
+     {projects.length>3&&<label className="project-filter"><Search size={15}/>
+       <input type="search" aria-label="Search saved projects" placeholder="Search projects or status" value={filter} onChange={e=>setFilter(e.target.value)}/>
+     </label>}
+     <div className="saved-list rf-scroll">
+     {!matches.length&&<div className="history-empty"><p>No matching projects</p><button className="text-link" onClick={()=>setFilter('')}>Clear search</button></div>}
+     {matches.map(p=><article key={p.id}>
+       <div className="project-heading"><strong title={p.name}>{p.name}</strong><span className={'pill '+toneOf(p.status)}>{p.status}</span></div>
+       <p className="muted">{new Date(p.updated_at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</p>
+       {p.latest_run_id?<div className="row">
+         <button className="text-link" onClick={()=>open(p.latest_run_id!)}>Open latest<ArrowUpRight size={14}/></button>
+         <button className="text-link subtle" aria-expanded={project===p.id} onClick={()=>select(project===p.id?'':p.id)}>
+           {project===p.id?'Hide history':'All runs'}<ChevronDown size={13}/></button>
+       </div>:<span className="muted">No runs</span>}
+       {project===p.id&&<div className="saved-runs">
+         {runsPending?'Loading runs…':runsError?'Could not load runs. Refresh to retry.':!runs.length?'No runs available.':
+           runs.map(r=><button key={r.id} onClick={()=>open(r.id)}>{r.id} · {r.status}<br/>{new Date(r.created_at).toLocaleString()}</button>)}
+       </div>}
+     </article>)}
+   </div></>}
  </section>
+}
+
+function Dialog({name,close,children}:{name:string;close:()=>void;children:ReactNode}){
+ const ref=useRef<HTMLDialogElement>(null)
+ useEffect(()=>{const d=ref.current!; d.showModal();return ()=>d.close()},[])
+ return <dialog ref={ref} className="sheet" aria-label={name} onCancel={close}
+   onClick={e=>{if(e.target===e.currentTarget)close()}}>
+   <section><div className="row"><h1>{name}</h1><button className="icon-btn" aria-label="Close" onClick={close}><X size={20}/></button></div>
+   {children}</section>
+ </dialog>
 }
 const defaultBase='http://localhost:8000/api/v1'
 function initialBase(){
@@ -78,6 +122,8 @@ function initialBase(){
 export default function App(){
  const [base,setBase]=useState(initialBase)
  const [draft,setDraft]=useState(base)
+ const [guide,setGuide]=useState(false)
+ const [checked,setChecked]=useState(false)
  const [settings,show]=useState(false)
  const [notice,notify]=useState('')
  const api=useMemo(()=>apiClient(base),[base])
@@ -104,7 +150,7 @@ export default function App(){
  const page=tabs.find(t=>t.id===tab)!
  useEffect(()=>{
    let stopped=false
-   const check=()=>api.health().then(h=>{if(!stopped)setHealth(h)}).catch(()=>{if(!stopped)setHealth(null)})
+   const check=()=>api.health().then(h=>{if(!stopped)setHealth(h)}).catch(()=>{if(!stopped)setHealth(null)}).finally(()=>{if(!stopped)setChecked(true)})
    void check()
    const timer=window.setInterval(check,15000)
    return ()=>{stopped=true;clearInterval(timer)}
@@ -135,7 +181,7 @@ export default function App(){
    try{
      const next=normalizeUrl(draft)
      if(next!==base){
-       localStorage.setItem('rf.api',next);setBase(next);setHealth(null)
+       localStorage.setItem('rf.api',next);setBase(next);setHealth(null);setChecked(false)
        select('');choose('launchpad')
      }
      refresh(n=>n+1);show(false)
@@ -143,20 +189,26 @@ export default function App(){
  }
  return <div className="flex min-h-screen text-zinc-900">
    <Sidebar items={tabs} activeTab={tab} onSelectTab={choose} collapsed={collapsed}
-     onToggleCollapse={()=>collapse(!collapsed)} mobileOpen={mobile} onCloseMobile={()=>drawer(false)} onOpenSettings={configure}/>
+     onToggleCollapse={()=>collapse(!collapsed)} mobileOpen={mobile} onCloseMobile={()=>drawer(false)} onGuide={()=>setGuide(true)}/>
    <div className="min-w-0 flex-1">
-     <header className="row sticky top-0 z-20 min-h-14 bg-white border-b border-stone-200 px-4 py-2">
-       <div className="flex gap-3 items-center"><button aria-label="Menu" className="lg:hidden" onClick={()=>drawer(true)}><Menu size={18}/></button>
-       <strong>{page.label}</strong>
-       <span className="pill">{!health?'Disconnected':health.archive_preview?'Read-only archive':health.llm_provider==='offline'?'Offline reference':health.llm_provider}</span>
-       {health&&<span className="muted hidden sm:inline">Docker {health.sandbox.available?'ready':'unavailable'}</span>}</div>
-       <button className="action" disabled={!!busy} onClick={configure}><Settings size={15}/> Connection</button>
+     <header className="appbar">
+       <div className="crumb">
+         <button aria-label="Menu" className="icon-btn menu" onClick={()=>drawer(true)}><Menu size={19}/></button>
+         <strong>{page.label}</strong>
+       </div>
+       <div className="connection-bar">
+         <span className={'server-state '+(!checked?'checking':health?'online':'offline')}>
+           {!checked?'Connecting…':!health?'Disconnected':health.archive_preview?'Read-only archive':health.llm_provider==='offline'?'Offline reference':health.llm_provider}
+         </span>
+         {health&&<span className="docker"><Container size={15}/> Docker {health.sandbox.available?'ready':'unavailable'}</span>}
+         <button className="icon-btn" disabled={!!busy} onClick={configure} aria-label="Connection settings" title="Connection settings"><Settings size={18}/></button>
+       </div>
      </header>
-     <main className="mx-auto max-w-[1800px] p-4 md:p-6 space-y-4">
-       {tab==='launchpad'?<Launchpad blocked={readiness(health)} busy={busy} error={failure} demoId={demo?.id||''}
-         onLaunch={launch} explore={open} history={<History key={base+version} api={api} open={open}/>}/>:
-       !selected?<section className="panel"><h1>{page.label}</h1><p>{page.description}</p><button className="action primary" onClick={()=>choose('launchpad')}>Choose a project</button></section>:
-       demo?<div className="space-y-4">
+     <main className="page-shell">
+       {tab==='launchpad'?<Launchpad blocked={checked?readiness(health):"Checking connection…"} busy={busy} error={failure} demoId={demo?.id||''}
+         onLaunch={launch} explore={open} history={<History configure={configure} key={base+version+Boolean(health)} api={api} open={open}/>}/>:
+       !selected?<section className="panel empty-screen"><img src="/favicon.svg" alt="" width={42}/><h1>{page.label}</h1><p>{page.description}</p><button className="action primary" onClick={()=>choose('launchpad')}>Choose a project</button></section>:
+       demo?<div className="illustration space-y-4">
           <div className="notice"><strong>Illustrative demo · {demo.paper.title}</strong> All figures, paper previews, code, tests and repairs here are examples. No Docker or model run was performed.
           <button className="underline" onClick={()=>choose('launchpad')}>Back to projects</button></div>
           {tab==='digital-twin'?<ExampleBoundary key={demo.id}><Suspense fallback={<p>Loading explorer…</p>}><Explorer run={demo} onNavigate={choose}/></Suspense></ExampleBoundary>:
@@ -165,16 +217,23 @@ export default function App(){
        </div>:<ViewBoundary key={base+selected} resetOn={tab}><RunView key={base+selected} id={selected} api={api} tab={tab} navigate={choose} blocked={readiness(health)}/></ViewBoundary>}
      </main>
    </div>
-   {settings&&<div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={()=>show(false)}>
-     <section role="dialog" aria-label="Connection settings" className="bg-white p-6 w-full max-w-md space-y-5" onClick={e=>e.stopPropagation()}>
-       <div className="row"><h1>Backend connection</h1><button aria-label="Close" onClick={()=>show(false)}><X/></button></div>
-       <label className="block">Local FastAPI URL<input autoFocus className="control w-full mt-2" value={draft} onChange={e=>setDraft(e.target.value)}/></label>
-       <p className="muted">Start the Windows server first. Model selection and credentials stay on the backend.</p>
+   {guide&&<Dialog name="Quick guide" close={()=>setGuide(false)}>
+     <ol className="steps">
+       <li><strong>Choose a paper</strong>Upload a PDF with the equations or algorithm you want to reproduce. Add a dataset or set limits in Advanced Settings.</li>
+       <li><strong>Start a run</strong>Check your provider and Docker status. Offline reference uses scripted examples. Gemini requests consume model quota.</li>
+       <li><strong>Trace the evidence</strong>Open Paper &amp; Code for files and revisions, then follow each claim through Visual Explorer and Validation Lab.</li>
+       <li><strong>Review the result</strong>Read the limitations and download the report or ZIP in Results &amp; Reports.</li>
+     </ol>
+     <button className="action primary" onClick={()=>{setGuide(false);choose('launchpad')}}>Go to projects <ArrowUpRight size={16}/></button>
+   </Dialog>}
+   {settings&&<Dialog name="Connection settings" close={()=>show(false)}>
+       <details onToggle={e=>{if(!e.currentTarget.open){setDraft(base);notify('')}}}>
+         <summary>Change server</summary>
+         <label className="block">Local server address<input className="control w-full mt-2" value={draft} onChange={e=>{setDraft(e.target.value);notify('')}}/></label>
+       </details>
        <div className="row"><button className="action" onClick={async()=>{try{const h=await apiClient(draft).health();notify(readiness(h)||'Ready · '+h.llm_provider+' · '+h.sandbox.image)}catch(e){notify(String(e))}}}>Test connection</button>
        <button className="action primary" disabled={!!busy} onClick={connect}>Apply</button></div>
-       {notice&&<p role="status" className="notice">{notice}</p>}
-       <a className="underline" href={new URL(base).origin+'/docs'} target="_blank" rel="noreferrer">API documentation</a>
-     </section>
-   </div>}
+       {notice&&<p role="status" className={notice.startsWith('Ready')?'notice success':'notice'}>{notice}</p>}
+   </Dialog>}
  </div>
 }

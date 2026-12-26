@@ -71,14 +71,23 @@ await step('open app and show backend connectivity', async () => {
   await page.getByText(/Offline reference/).waitFor({timeout: 20000})
   await page.getByText(/Docker ready/).waitFor({timeout: 20000})
   must(await page.getByRole('button', {name: /Start Run/}).isDisabled(), 'Start Run must be disabled before a PDF is chosen')
+  must(await page.getByRole('link').count() === 0, 'unexpected project page links')
+  for (const id of ['adam','focal_loss','attention']) {
+    await page.getByRole('combobox', {name:'Try a sample'}).selectOption(id)
+    await page.getByText(id + '.pdf', {exact:true}).first().waitFor()
+    await page.getByRole('button', {name:'Remove File'}).click()
+  }
   await shot('01-projects')
 })
 
 await step('connection settings: test, reject non-local URL', async () => {
   await page.getByRole('button', {name: /Connection/}).first().click()
   const dlg = page.getByRole('dialog', {name: 'Connection settings'})
+  must(!await dlg.locator('input').isVisible(), 'server address should be hidden by default')
+  must(await dlg.getByRole('link').count() === 0, 'unexpected developer links in settings')
   await dlg.getByRole('button', {name: 'Test connection'}).click()
   await dlg.getByRole('status').filter({hasText: /Ready · offline/}).waitFor()
+  await dlg.getByText('Change server').click()
   await dlg.locator('input').fill('http://evil.example.com/api/v1')
   await dlg.getByRole('button', {name: 'Apply'}).click()
   await dlg.getByRole('status').filter({hasText: /local URL/}).waitFor()
@@ -279,6 +288,7 @@ await step('network loss and an unreachable backend are reported, then recover',
   try {
     await page.getByRole('button', {name: /Connection/}).first().click()
     const dlg = page.getByRole('dialog', {name: 'Connection settings'})
+    await dlg.getByText('Change server').click()
     await dlg.locator('input').fill('http://localhost:9/api/v1')
     await dlg.getByRole('button', {name: 'Test connection'}).click()
     await dlg.getByRole('status').filter({hasText: /./}).waitFor()

@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Download,FileText,RefreshCw,Square,Play} from 'lucide-react'
+import {Download,FileText,RefreshCw,Square,Play,Clock3,Database,Coins} from 'lucide-react'
 import type {WorkspaceTab} from '../types/contracts'
 import {finished, type Client} from '../services/backendClient'
 import {useRun} from '../services/useRun'
@@ -35,9 +35,9 @@ export function RunView({api,id,tab,navigate,blocked}:Props){
  const terminal=run&&finished(run.status)
  const canResume=run&&['cancelled','failed'].includes(run.status)
  return <>
-   <section className="panel">
-     <div className="row">
-       <div><small className="muted">{id} · {run?.provider||'Waiting for worker'} {run?.usage.model}</small>
+   <section className="panel run-header">
+     <div className="row run-heading">
+       <div><small className="muted">{id} · {run?.usage.model||run?.provider||'Waiting for worker'}</small>
          <h1>{data?.report?.title||'Research run'} {run&&<Status value={run.status}/>}</h1></div>
        <div className="flex flex-wrap gap-2">
          <button className="action" onClick={()=>reload(x=>x+1)} aria-label="Refresh run"><RefreshCw size={14}/></button>
@@ -47,9 +47,13 @@ export function RunView({api,id,tab,navigate,blocked}:Props){
          {terminal&&<button className="action primary" disabled={!!busy} onClick={()=>action('download')}><Download size={14}/> Download ZIP</button>}
        </div>
      </div>
-     {run&&<><progress className="h-1.5 w-full accent-green-700" max={1} value={run.progress}/>
-       <div className="row muted"><span>{run.stage||run.status} · {Math.round(run.progress*100)}%</span>
-       <span>{run.usage.elapsed_seconds?.toFixed(1)??'—'} / {run.config.max_runtime_seconds}s · {run.usage.tokens??'—'} / {run.config.max_tokens} tokens · {run.usage.cache_hits??0} cache hits</span></div>
+     {run&&<><progress className="h-1.5 w-full" aria-label="Run progress" max={1} value={run.progress}/>
+       <div className="run-stats">
+         <strong>{(terminal?run.status:run.stage||run.status).replaceAll('_',' ')} · {Math.round(run.progress*100)}%</strong>
+         <span><Clock3 size={14}/>{run.usage.elapsed_seconds?.toFixed(1)??'—'} / {run.config.max_runtime_seconds}s</span>
+         <span><Coins size={14}/>{run.usage.tokens?.toLocaleString()??'—'} / {run.config.max_tokens.toLocaleString()} tokens</span>
+         <span><Database size={14}/>{run.usage.cache_hits??0} cache hits</span>
+       </div>
        {run.error&&<p className="notice">{run.error.code} · {run.error.message}</p>}</>}
      {canResume&&blocked&&<p className="notice">{blocked}</p>}
      {(error||message)&&<p className="notice" role="alert">{message||error}</p>}
@@ -59,9 +63,9 @@ export function RunView({api,id,tab,navigate,blocked}:Props){
          {events.slice().reverse().map(e=><li key={e.id} className="py-1"><span className="muted">{new Date(e.timestamp).toLocaleTimeString()} · {e.stage||e.type} </span>{e.message}</li>)}
        </ol>
      </details>
-     <div className="flex gap-2 flex-wrap">
+     <div className="run-tabs">
        {([['workbench','Paper & Code'],['digital-twin','Visual Explorer'],['lab-bench','Validation Lab'],['passport-arena','Results & Reports']] as const).map(([key,label])=>
-         <button className={'action '+(tab===key?'primary':'')} key={key} onClick={()=>navigate(key)}>{label}</button>)}
+         <button className={'action '+(tab===key?'primary':'')} aria-current={tab===key?"page":undefined} key={key} onClick={()=>navigate(key)}>{label}</button>)}
      </div>
    </section>
    {run&&data?(tab==='workbench'?<PaperAndCode api={api} run={run} data={data}/>:

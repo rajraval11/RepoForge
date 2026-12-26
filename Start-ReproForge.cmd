@@ -1,15 +1,27 @@
 @echo off
-rem ReproForge AI - one-click start (Windows). Starts the backend (OFFLINE provider) and the frontend, then opens the browser.
-rem   Start-ReproForge.cmd           start everything
+rem ReproForge AI - start the backend and frontend, then open the browser.
+rem   Start-ReproForge.cmd           start offline
+rem   Start-ReproForge.cmd --gemini  start online with free-tier confirmation
 rem   Start-ReproForge.cmd --check   only check prerequisites, start nothing
-rem This launcher never enables Gemini and never uses model quota. For Gemini see windows-native\README.md.
 setlocal
 cd /d "%~dp0"
 set "CHECK_ONLY="
+set "RF_PROVIDER=offline"
+set "RF_MODE="
+if not "%~2"=="" goto usage
 if /i "%~1"=="--check" set "CHECK_ONLY=1"
-if not "%~1"=="" if not defined CHECK_ONLY (
-  echo Usage: Start-ReproForge.cmd [--check]
-  exit /b 2
+if /i "%~1"=="--gemini" (
+  set "RF_PROVIDER=gemini"
+  set "RF_MODE=--gemini"
+)
+if not "%~1"=="" if not defined CHECK_ONLY if not defined RF_MODE goto usage
+if defined RF_MODE if not "%RF_FREE_TIER_CONFIRMED%"=="1" (
+  echo Online runs send paper content to Google Gemini and use API quota.
+  echo This launcher cannot verify the billing tier. No billing settings will change.
+  choice /C YN /M "Have you confirmed this API key belongs to a free-tier project"
+  if errorlevel 2 goto declined
+  if not errorlevel 1 goto declined
+  set "RF_FREE_TIER_CONFIRMED=1"
 )
 echo ReproForge AI - checking prerequisites
 echo.
@@ -92,12 +104,16 @@ if defined CHECK_ONLY (
   exit /b 0
 )
 
-echo Starting the backend (offline reference provider) and the frontend in two windows.
-start "ReproForge backend" /d "%~dp0windows-native" cmd /k "Start-ReproForge.cmd"
+echo Starting the %RF_PROVIDER% backend and the frontend in two windows.
+start "ReproForge backend" /d "%~dp0windows-native" cmd /k "Start-ReproForge.cmd %RF_MODE%"
 start "ReproForge frontend" /d "%~dp0frontend" cmd /k "Start-Frontend.cmd"
 rem Uvicorn binds IPv4 127.0.0.1 while Windows resolves "localhost" to IPv6 first; Vite binds "localhost" (::1).
 rem Check each on the address it really listens on, otherwise a short timeout never sees the backend as ready.
-powershell -NoProfile -Command "for($i=0;$i -lt 90;$i++){ try{ Invoke-RestMethod http://127.0.0.1:8000/api/v1/health -TimeoutSec 3 | Out-Null; $b=$true }catch{ $b=$false }; try{ Invoke-WebRequest http://localhost:5173 -UseBasicParsing -TimeoutSec 3 | Out-Null; $f=$true }catch{ $f=$false }; if($b -and $f){exit 0}; Start-Sleep 1 }; exit 1"
+powershell -NoProfile -Command "for($i=0;$i -lt 90;$i++){ try{ $health=Invoke-RestMethod http://127.0.0.1:8000/api/v1/health -TimeoutSec 3; if($health.llm_provider -ne $env:RF_PROVIDER -or ($env:RF_PROVIDER -eq 'gemini' -and -not $health.gemini_configured)){exit 2}; $b=$true }catch{ $b=$false }; try{ Invoke-WebRequest http://localhost:5173 -UseBasicParsing -TimeoutSec 3 | Out-Null; $f=$true }catch{ $f=$false }; if($b -and $f){exit 0}; Start-Sleep 1 }; exit 1"
+if errorlevel 2 (
+  echo [X] The backend did not confirm the requested %RF_PROVIDER% configuration. Check the backend window.
+  goto fail
+)
 if errorlevel 1 (
   echo [X] The services did not become ready in 90 seconds. Read the two new windows for errors.
   goto fail
@@ -108,6 +124,14 @@ start "" "http://localhost:5173"
 echo Stop it by closing the two ReproForge windows (or press Ctrl+C in each).
 endlocal
 exit /b 0
+
+:declined
+echo Gemini startup cancelled. No services started.
+exit /b 2
+
+:usage
+echo Usage: Start-ReproForge.cmd [--check ^| --gemini]
+exit /b 2
 
 :fail
 echo.

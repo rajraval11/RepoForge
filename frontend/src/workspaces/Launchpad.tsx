@@ -1,18 +1,12 @@
 import React, { useRef, useState } from 'react';
-import {
-  AlertCircle,
-  ArrowRight,
-  ChevronDown,
-  ChevronRight,
-  Play,
-  SlidersHorizontal,
-
-
-  Upload,
-} from 'lucide-react';
-
+import {ArrowRight,ChevronDown,Play,SlidersHorizontal,FileText,FileUp,Info,LoaderCircle,FileCheck2} from 'lucide-react'
+import {Surface, Preview} from '../components/ScientificArt'
 import {PRESET_RUNS} from '../data/presets'
 import type {Submission} from '../services/backendClient'
+
+declare const __SAMPLE_PAPERS__: {id:string; bytes:string}[]
+const samples=__SAMPLE_PAPERS__
+const sampleNames:Record<string,string> = {adam:'Adam optimizer',focal_loss:'Focal loss',attention:'Scaled dot-product attention'}
 
 interface Props {
   blocked:string; busy:string; error:string; demoId:string
@@ -31,122 +25,72 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
  const [paperNotes,setPaperNotes]=useState('')
  const [advancedOpen,setAdvancedOpen]=useState(false)
  const [dragActive,setDragActive]=useState(false)
- function handlePdfSelected(file?:File){if(file)setPdfFile(file)}
+ const [validation,fileError]=useState('')
+ function handlePdfSelected(file?:File){
+   if(!file)return
+   const problem=!/\.pdf$/i.test(file.name)?'Choose a PDF file.':
+     !file.size?'This PDF is empty. Choose another file.':
+     file.size>25*1024*1024?'Choose a PDF no larger than 25 MiB.':''
+   fileError(problem)
+   setPdfFile(problem?null:file)
+ }
+ function chooseSample(id:string){
+   const sample=samples.find(p=>p.id===id)
+   if(!sample)return
+   const bytes=Uint8Array.from(atob(sample.bytes),c=>c.charCodeAt(0))
+   handlePdfSelected(new File([bytes],id+'.pdf',{type:'application/pdf'}))
+ }
  function start(){
    if(pdfFile&&!blocked&&!busy)onLaunch({paper:pdfFile,dataset:datasetFile,objective:paperNotes,
     budget:{max_runtime_seconds:budgetSeconds,max_tokens:clamp(maxTokens,1000,2000000),
       max_repair_iterations:clamp(maxRepairs,0,10),max_experiments:clamp(maxExperiments,0,20)}})
  }
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      {/* Hero Heading */}
-      <section className="pt-1">
-        <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#78716C]">
-          ReproForge AI v2 · Projects
+    <div className="projects">
+      <section className="cover">
+        <Surface/>
+        <div>
+          <h1>Turn Research Papers into Working Code</h1>
+          <p>Extract claims, generate Python and verify results in a secure sandbox.</p>
         </div>
-        <h1 className="font-editorial text-[28px] sm:text-[34px] font-semibold tracking-tight text-[#18181B] mt-1 leading-tight">
-          Turn Research Papers into Working Code
-        </h1>
-        <p className="text-[14px] text-[#57534E] mt-1.5 max-w-2xl leading-relaxed">
-          Upload a paper to extract its claims, generate Python, and inspect the tests and experiments run in Docker.
-        </p>
       </section>
-
-      {/* Prominent Upload Research Paper Card */}
-      <section className="bg-white border border-[#E5E0D5] rounded-[3px] shadow-[0_1px_3px_rgba(24,24,27,0.05)] overflow-hidden">
-        <div className="px-5 py-3 bg-[#F2EFE9] border-b border-[#E5E0D5] flex items-center justify-between gap-2">
-          <h2 className="text-[12px] font-semibold text-[#18181B]">
-            Upload Research Paper
-          </h2>
-          <span className="text-[11px] text-[#78716C]">PDF up to 25 MiB</span>
-        </div>
-
-        <div className="p-5 space-y-4">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragActive(true);
-            }}
-            onDragLeave={() => setDragActive(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragActive(false);
-              handlePdfSelected(e.dataTransfer.files?.[0]);
-            }}
-            className={`border border-dashed rounded-[3px] px-6 py-8 text-center transition-colors ${
-              dragActive
-                ? 'border-[#18181B] bg-[#F2EFE9]'
-                : pdfFile
-                  ? 'border-[#15803D] bg-[#DCFCE7]/25'
-                  : 'border-[#D4CEC1] bg-[#FAF8F4]'
-            }`}
-          >
-            <Upload className="w-6 h-6 mx-auto text-[#57534E] mb-2.5" />
-            {pdfFile ? (
-              <div>
-                <div className="text-[14px] font-semibold text-[#18181B]">{pdfFile.name}</div>
-                <div className="text-[11.5px] text-[#57534E] font-mono mt-0.5 tabular-nums">
-                  {Math.ceil(pdfFile.size / 1024)} KB · Ready to analyze
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPdfFile(null)}
-                  className="mt-2.5 text-[11.5px] font-medium text-[#C23B22] hover:underline"
-                >
-                  Remove File
-                </button>
-              </div>
-            ) : (
-              <div>
-                <div className="text-[14px] font-semibold text-[#18181B]">
-                  Drop your PDF here, or choose a file
-                </div>
-                <p className="text-[12px] text-[#78716C] mt-1">
-                  Works best with papers that contain core equations or algorithm steps.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="mt-3.5 px-4 py-1.5 text-[12px] font-medium bg-white border border-[#D4CEC1] rounded-[3px] text-[#18181B] hover:border-[#18181B] transition-colors"
-                >
-                  Upload Paper
-                </button>
-              </div>
-            )}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/pdf,.pdf"
-              className="hidden"
-              onChange={(e) => {handlePdfSelected(e.target.files?.[0]);e.target.value=''}}
-            />
+      <div className="project-grid">
+        <section className="panel upload-panel">
+          <div className="panel-title"><FileText size={19}/><h2>New reproduction</h2>
+            {!pdfFile&&samples.length>0&&
+              <select aria-label="Try a sample" className="sample-picker" value="" disabled={!!busy} onChange={e=>chooseSample(e.target.value)}>
+                <option disabled value="">Try a sample</option>
+                {samples.map(p=><option key={p.id} value={p.id}>{sampleNames[p.id]}</option>)}
+              </select>}
           </div>
-
-          {/* Primary Action Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              aria-expanded={advancedOpen}
-              onClick={() => setAdvancedOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#57534E] hover:text-[#18181B] transition-colors"
-            >
-              {advancedOpen ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5" />
-              )}
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Advanced Settings</span>
+          <div className={'drop-area'+(dragActive?' dragging':'')+(pdfFile?' selected':'')}
+            onDragOver={e=>{e.preventDefault();setDragActive(true)}}
+            onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setDragActive(false)}}
+            onDrop={e=>{e.preventDefault();setDragActive(false);handlePdfSelected(e.dataTransfer.files[0])}}>
+            <input type="file" ref={fileInputRef} aria-label="Research paper PDF" accept="application/pdf,.pdf" className="hidden"
+              onChange={e=>{handlePdfSelected(e.target.files?.[0]);e.target.value=''}}/>
+            {pdfFile?<div className="chosen-file">
+              <FileCheck2 size={32}/><strong>{pdfFile.name}</strong>
+              <span>{Math.ceil(pdfFile.size/1024).toLocaleString()} KiB · PDF selected</span>
+              <button className="text-link" onClick={()=>{setPdfFile(null);fileError('')}}>Remove File</button>
+            </div>:<button className="browse" type="button" onClick={()=>fileInputRef.current?.click()}>
+              <span className="file-art"><FileUp size={28} strokeWidth={1.7}/></span>
+              <strong>{dragActive?'Release to upload':'Drop your research paper here'}</strong>
+              <span>or <b>browse files</b> · PDF up to 25 MiB</span>
+            </button>}
+          </div>
+          {validation&&<p role="alert" className="notice">{validation}</p>}
+          <div className="row upload-actions">
+            <button type="button" aria-expanded={advancedOpen} className="advanced-toggle" onClick={()=>setAdvancedOpen(!advancedOpen)}>
+              <SlidersHorizontal size={16}/>Advanced Settings<ChevronDown size={14}/>
             </button>
-
-
-            <button className="action primary" onClick={start} disabled={!!blocked||!!busy||!pdfFile}>
-              <Play size={14}/>{busy||'Start Run'}
+            <button className="action primary start-run" onClick={start} disabled={!!blocked||!!busy||!pdfFile}>
+              {busy?<LoaderCircle size={16} className="animate-spin"/>:<Play size={14} fill="currentColor"/>}{busy||'Start Run'}
             </button>
           </div>
-          {(error||blocked)&&<div role="alert" className="notice"><AlertCircle size={16}/>{error||blocked}</div>}
+          {(error||blocked)&&<div role={error?'alert':'status'} className={error?'notice':'run-hint'}><Info size={15}/>{error||blocked}</div>}
           {advancedOpen && (
-            <div className="pt-4 border-t border-[#E5E0D5] space-y-4">
+            <div className="advanced pt-4 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="flex flex-col gap-1">
                   <label className="text-[11.5px] font-medium text-[#57534E]" htmlFor="rf-dataset-btn">
@@ -216,56 +160,23 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
               <p className="muted">The server enforces these limits and stops the run when one is reached. Tokens only matter when a Gemini backend is connected; the offline reference provider uses none.</p>
             </div>
           )}
-        </div>
-      </section>
-      {history}
-      <section className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-[14px] font-semibold text-[#18181B]">Interactive examples</h2>
-          <span className="text-[12px] text-[#78716C]">Illustrative demo data only</span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {PRESET_RUNS.map((preset) => {
-            const isSelected = preset.id === demoId;
-            return (
-              <div
-                key={preset.id}
-                className={`p-4 bg-white border rounded-[3px] shadow-[0_1px_2px_rgba(24,24,27,0.04)] flex flex-col justify-between gap-3 transition-colors ${
-                  isSelected ? 'border-[#18181B]' : 'border-[#E5E0D5] hover:border-[#D4CEC1]'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-mono text-[#78716C]">{preset.runNumber}</span>
-                    {preset.paper.isMutationStressTest && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#FEF3C7] text-[#B45309] border border-[#FCD34D] rounded-[2px]">
-                        Mutation Test
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="text-[14px] font-semibold text-[#18181B] mt-1.5 leading-snug">
-                    {preset.paper.title}
-                  </h3>
-                  <p className="text-[12px] text-[#57534E] mt-1.5 leading-relaxed">
-                    {preset.paper.abstract}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 pt-2 border-t border-[#EFEBE2]">
-                  <button
-                    type="button"
-                    onClick={() => explore(preset.id)}
-                    className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 text-[11.5px] font-semibold bg-[#18181B] text-white rounded-[3px] hover:bg-[#2E3339] transition-colors"
-                  >
-                    <span>Explore</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-
-                </div>
+        </section>
+        {history}
+      </div>
+      <section className="examples">
+        <div className="row"><h2>Interactive examples</h2><span className="muted"><Info size={14}/>Illustrative demo data only</span></div>
+        <div className="example-grid">
+          {PRESET_RUNS.map((preset,i)=>
+            <button type="button" key={preset.id} onClick={()=>explore(preset.id)}
+              className={'example-card style-'+i+(preset.id===demoId?' current':'')}
+              title={preset.paper.title} aria-label={'Explore '+preset.paper.title}>
+              <div className="example-art"><Preview kind={i}/></div>
+              <div className="example-copy">
+                <strong>{['Focal Loss','Modified AdamW','Spectral RMSNorm'][i]||preset.paper.title}</strong>
+                <span>{['Object detection','Bias correction · Mutation test','Feature normalization'][i]}</span>
+                <b>Explore <ArrowRight size={14}/></b>
               </div>
-            )
-          })}
+            </button>)}
         </div>
       </section>
     </div>
