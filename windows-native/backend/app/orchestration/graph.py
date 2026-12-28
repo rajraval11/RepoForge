@@ -27,6 +27,7 @@ from ..services import sandbox_env as senv
 from ..services import test_audit
 from ..services import code_generator as cg
 from ..services import version_manager as vm
+from ..services import paper_protocol as protocol
 from ..services.artifact_manager import build_package
 from ..services.claim_graph import build_graph
 from ..services.event_manager import emit
@@ -82,6 +83,8 @@ class RunExecutor:
             used = (run.usage or {}).get("tokens", 0) or 0
         self._last_tokens = 0
         self.llm = llm or make_llm(self.s, on_usage=self._on_usage)
+        if self.llm.provider == "gemini":
+            self.llm.public_run_id = run_id
         if llm is not None:
             self.llm.on_usage = self._on_usage
         # tokens already consumed by earlier executions of this run (resume) count against the same budget
@@ -244,9 +247,23 @@ class RunExecutor:
             return {"terminate_reason": "no source-grounded claims could be extracted"}
         return {}
 
+    def _protocol(self) -> dict:
+        # Rebuild from immutable run records on resume, independently of the generated solution.
+        if not hasattr(self, "_paper_protocol"):
+            self._paper_protocol = protocol.extract_protocol(
+                self._get("paper", "paper") or {}, self._get("extraction", "extraction") or {})
+        return self._paper_protocol
+
+    def _protocol_issues(self) -> dict[str, str]:
+        if not self._protocol().get("trace"):
+            return {}
+        files = {p: v.content for p, v in vm.latest_files(self.run_id).items() if v.role == "test"}
+        return protocol.audit_tests(self._protocol(), self._list("test_spec"), files)
+
     def _sandbox_libraries(self) -> tuple[dict[str, str], set[str]]:
         """Exact libraries in the sandbox image (probed once per process), shared verbatim with the verification agent."""
         if getattr(self, "_libs", None) is None:
+            self.ver_agent.paper_note = self.exp_agent.paper_note = protocol.prompt_note(self._protocol())
             manifest, err = None, None
             try:
                 manifest = self.sandbox.environment_manifest()
@@ -266,6 +283,8 @@ class RunExecutor:
         installed, allowed = self._sandbox_libraries()
         self.log(f"Sandbox libraries given to the verification agent ({self._sandbox_lib_info['source']}): "
                  f"{', '.join(f'{k} {v}' for k, v in installed.items())}")
+        if self._protocol().get("trace"):
+            self.log(f"Checking numerical tests against the input and target table on page {self._protocol()['trace']['page']}")
         bundle, warns = self.ver_agent.generate_tests(u)
         for w in warns:
             self.log(w)
@@ -293,6 +312,12 @@ class RunExecutor:
             issues += senv.invalid_api_keywords(f.content)[:4]
             if issues:
                 problems[f.path] = "; ".join(issues)
+        rows = [s.model_dump() for s in bundle.specs]
+        mismatches = protocol.audit_tests(self._protocol(), rows, {f.path: f.content for f in files})
+        for spec in bundle.specs:
+            if spec.name in mismatches:
+                msg = f"Paper protocol mismatch in {spec.name}: {mismatches[spec.name]}"
+                problems[spec.file] = "; ".join(filter(None, (problems.get(spec.file), msg)))
         correction = None
         if problems:  # ONE bounded correction, before anything is frozen or any implementation exists
             originals = {f.path: f.content for f in files if f.path in problems}
@@ -318,6 +343,11 @@ class RunExecutor:
                                "still_invalid_api_keywords": {p: m for p, m in api_left.items() if m}})
             key = ("syntax" if any(m.startswith("static policy scan") for m in problems.values()) else
                    "dependency" if any("NOT installed" in m for m in problems.values()) else "api")
+            if mismatches:
+                key = "protocol"
+                correction["still_mismatched"] = protocol.audit_tests(
+                    self._protocol(), rows, {p: v.content for p, v in latest.items() if v.role == "test"})
+                self.log(f"Paper protocol check after correction: {correction['still_mismatched'] or 'no mismatch detected'}")
             self._put("test_generation_fix", key, correction)
             self.log(f"Pre-freeze test correction ({key}): fixed {correction['fixed']}; still rejected "
                      f"{[r['path'] for r in correction['still_rejected']] or 'none'}; still importing unavailable libraries "
@@ -412,6 +442,21 @@ class RunExecutor:
         return {"tests_green": green, "module_skips": out.module_skips or []}
 
     def n_evaluate_tests(self, state: RunState) -> dict:
+        issues = self._protocol_issues()
+        if issues:
+            # A passing test using substitute data is just as unsuitable as a failing one.
+            files = sorted({s["file"] for s in self._list("test_spec") if s["name"] in issues})
+            diag = {"id": f"protocol-{len(self._list('test_run'))}", "category": "test_defect",
+                    "summary": "Numerical tests do not follow the paper's evaluation protocol",
+                    "recommendation": "amend_tests", "repairable": True,
+                    "evidence": [f"{name}: {why}" for name, why in issues.items()],
+                    "extra": {"test_files": files, "objective_defects": sorted(issues)}}
+            self._put("diagnosis", diag["id"], diag)
+            self.log(f"Paper protocol mismatch in {sorted(issues)}. Implementation repairs suspended.")
+            result = {"tests_green": False, "diagnosis": diag}
+            if state.get("amendments_done", 0) >= T.MAX_TEST_AMENDMENTS:
+                result["terminate_reason"] = diag["summary"]
+            return result
         if state.get("tests_green"):
             return {"diagnosis": None}
         out = getattr(self, "_last_test_outcome", None)
@@ -638,7 +683,9 @@ class RunExecutor:
                 return {**upd, "test_review_pending": True,
                         "suspect_reason": "the implementation agent returned the code unchanged, judging that it already "
                                           f"meets the requirements: {decision.root_cause[:300]}"}
-            upd["terminate_reason"] = f"repair {n} produced no code change"
+            upd["terminate_reason"] = (f"Repair {n} left the implementation unchanged. "
+                                       f"Unresolved tests: {', '.join(names[:4]) or 'test collection'}. "
+                                       "See the validation history for evidence.")
         return upd
 
     def n_amend_tests(self, state: RunState) -> dict:
@@ -884,8 +931,16 @@ class RunExecutor:
         pending = list(state.get("pending_experiments") or [])
         sid = pending.pop(0)
         spec = ExperimentSpec(**self._get("experiment_spec", sid))
+        self._sandbox_libraries()
+        def execute_checked():
+            issue = protocol.experiment_issue(self._protocol(), spec, vm.get_content(self.run_id, spec.script) or "")
+            checked = spec
+            if issue:
+                self.log(f"{spec.id} excluded from paper comparisons: {issue}")
+                checked = spec.model_copy(update={"comparison_valid": False, "comparison_note": issue})
+            return run_experiment(self.run_id, checked, self.sandbox, self._timeout(), self._dataset_files())
         self.log(f"Running experiment {spec.id}: {spec.hypothesis}")
-        exp = run_experiment(self.run_id, spec, self.sandbox, self._timeout(), self._dataset_files())
+        exp = execute_checked()
         if exp.status == "failed" and "timeout" not in (exp.conclusion or ""):
             # Agent 4 diagnosis: a crashed script gets exactly one evidence-driven repair attempt (recorded as a new file version)
             cur = vm.get_content(self.run_id, spec.script)
@@ -897,7 +952,7 @@ class RunExecutor:
                     self._put("repair", f"exp-repair-{spec.id}", {"iteration": 1, "root_cause": cause, "diagnosis": "experiment_script_error",
                                                                  "files": cgr.saved, "notes": f"experiment {spec.id} crashed; one repair attempt"})
                     self.log(f"Experiment {spec.id} crashed; repaired script ({cause[:120]}); re-running once")
-                    exp = run_experiment(self.run_id, spec, self.sandbox, self._timeout(), self._dataset_files())
+                    exp = execute_checked()
         self._put("experiment", exp.id, exp.model_dump())
         add_usage(self.run_id, experiments_run=1)
         emit(self.run_id, "experiment_completed", f"{exp.id}: {exp.status}", stage="experimenting",
@@ -980,7 +1035,17 @@ class RunExecutor:
         if invalid:
             self.log(f"Excluded from verdicts as invalid tests (judged defective by independent review and not replaced by a "
                      f"confirmed-valid version; their claims become inconclusive): {sorted(invalid)}")
+        mismatches = self._protocol_issues()
+        if mismatches:
+            self._put("test_audit", "protocol", {"mismatches": mismatches, "timestamp": utcnow_iso()})
+            invalid = invalid | frozenset(mismatches)
+            self.log(f"Excluded tests with mismatched paper data or results: {sorted(mismatches)}")
         claims = VerificationAgent.compute_verdicts(claims, tests, exps, bool(state.get("blocked_by_environment")), invalid)
+        if mismatches:
+            affected = {cid for s in self._list("test_spec") if s["name"] in mismatches for cid in s["claim_ids"]}
+            for claim in claims:
+                if claim["id"] in affected and claim["verdict"] == "inconclusive":
+                    claim["verdict_reason"] = "A linked test did not reproduce the paper's numerical protocol."
         weak = VerificationAgent.weak_test_notes(mutation, tests)
         expl = self.ver_agent.explain(claims, weak, tests, exps)
         out_claims = []

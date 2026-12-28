@@ -1,5 +1,6 @@
-import {useEffect,useState} from 'react'
-import {passRate,type Client,type Evidence,type Run,type Version,type Experiment} from '../services/backendClient'
+import {useEffect,useState,useRef} from 'react'
+import {FileText,ExternalLink,FileCode2,ChevronDown,BookOpen,Check,Copy,FileSearch,Braces,ShieldCheck,FlaskConical,ClipboardCheck,Network,ChartColumn,NotebookPen,ScrollText,GitBranch} from 'lucide-react'
+import {finished,passRate,type Client,type Evidence,type Run,type Version,type Experiment} from '../services/backendClient'
 import {CodeView} from '../components/CodeView'
 import {EvidenceGraph} from '../components/EvidenceGraph'
 import {toneOf} from '../lib/status'
@@ -14,11 +15,11 @@ export function Status({value}:{value:string}){
  return <span className={'pill '+toneOf(value)}>{words(value)}</span>
 }
 function useFile(api:Client,id:string,v?:Version){
- const [content,set]=useState<string|null>(null)
+ const [content,set]=useState<{code:string}|{error:string}|null>(null)
  useEffect(()=>{
    let stop=false
    set(null)
-   if(v)api.file(id,v.path,v.version).then(f=>{if(!stop)set(f.content)}).catch(e=>{if(!stop)set('# '+String(e))})
+   if(v)api.file(id,v.path,v.version).then(f=>{if(!stop)set({code:f.content})}).catch(e=>{if(!stop)set({error:String(e)})})
    return ()=>{stop=true}
  },[api,id,v?.path,v?.version])
  return content
@@ -26,16 +27,30 @@ function useFile(api:Client,id:string,v?:Version){
 function FileContent({api,id,v,prev}:{api:Client;id:string;v:Version;prev?:Version}){
  const code=useFile(api,id,v)
  const before=useFile(api,id,prev)
- const ready=code!==null&&(!prev||before!==null)
- return <div className="min-w-0 space-y-2">
-   <div className="muted">{v.path} · v{v.version} · {v.author} {v.frozen?'· Frozen':''} · {v.sha256.slice(0,12)}</div>
-   {v.reason&&<p>{v.reason}</p>}
-   {!ready?<p className="muted">Loading…</p>:<CodeView code={code} previous={prev?before!:undefined} label={prev?`v${prev.version} → v${v.version}`:v.path}/>}
+ const [copied,notify]=useState('')
+ if(code&&'error' in code)return <p role="alert" className="notice">{code.error}</p>
+ if(before&&'error' in before)return <p role="alert" className="notice">{before.error}</p>
+ if(!code||(prev&&!before))return <p role="status" className="waiting">Loading file…</p>
+ const source=code.code
+ async function copy(){
+   try{await navigator.clipboard.writeText(source);notify('Copied')}
+   catch{notify('Copy unavailable')}
+ }
+ return <div className="source-file">
+   <div className="source-bar">
+     <span><GitBranch size={14}/> v{v.version} · {words(v.author)}{v.frozen?' · Frozen':''}</span>
+     <button onClick={copy} aria-live="polite" title="Copy current file">{copied==='Copied'?<Check size={14}/>:<Copy size={14}/>}{copied||'Copy file'}</button>
+   </div>
+   <CodeView code={source} previous={before?.code} label={prev?`v${prev.version} → v${v.version}`:v.path}/>
+   <div className="source-footer"><span title={v.sha256}>{v.sha256.slice(0,12)}</span>{v.reason&&<span>{v.reason}</span>}</div>
  </div>
 }
 export function PaperAndCode({api,run,data}:{api:Client;run:Run;data:Evidence}){
  const [paper,setPaper]=useState<Awaited<ReturnType<Client['paper']>>|null>(null)
  const [error,setError]=useState('')
+ const [section,change]=useState<'claims'|'equations'|'text'>('claims')
+ const [pageNumber,goTo]=useState(1)
+ const editor=useRef<HTMLElement>(null)
  const [path,choose]=useState('')
  const [version,setVersion]=useState(0)
  const [compare,toggle]=useState(false)
@@ -49,46 +64,78 @@ export function PaperAndCode({api,run,data}:{api:Client;run:Run;data:Evidence}){
  const current=versions.find(v=>v.version===version)??versions.at(-1)??file
  const previous=versions.find(v=>v.version===current?.version-1)
  function select(name:string){choose(name);setVersion(0);toggle(false)}
- return <div className="grid gap-4 xl:grid-cols-[2fr_3fr] items-start">
-   <div className="min-w-0 space-y-4">
-     <section className="panel">
-       <div className="row"><h2>Project paper</h2><a className="underline" href={api.paperUrl(run.project_id)} target="_blank" rel="noreferrer">Original PDF</a></div>
-       {error&&<p>{error}</p>}
-       {paper?.dataset_filename&&<p className="muted">Dataset · {paper.dataset_filename}</p>}
-       <div className="max-h-64 overflow-auto">
-         {paper?.pages.map(p=><details className="record" key={p.page}><summary>Page {p.page}</summary><p className="whitespace-pre-line">{p.text||'No text extracted.'}</p></details>)}
-       </div>
-       {data.extraction?.warnings?.map((w,i)=><p key={i} className="notice">{w}</p>)}
-       {!!data.extraction?.equations?.length&&<h2>Equations · {data.extraction.equations.length}</h2>}
-       {data.extraction?.equations?.map(eq=><div key={eq.id} className="record"><small>p. {eq.source_page} · {eq.id}</small><p className="font-mono">{eq.text}</p></div>)}
-       {!data.extraction&&<p className="muted">Equations and requirements appear once the extraction stage completes.</p>}
-     </section>
-     <section className="panel">
-       <h2>Scientific claims · {data.claims.length}</h2>
-       {!data.claims.length&&<p className="muted">No grounded claims available yet.</p>}
-       {data.claims.map(c=><article key={c.id} className="record space-y-2">
-         <div className="row"><small>{c.id} · p. {c.source_page}</small><Status value={c.verdict}/></div>
-         <strong>{c.statement}</strong><blockquote className="border-l-2 border-amber-500 pl-3 italic">{c.source_excerpt}</blockquote>
-         <p>{c.explanation}</p>
-         {c.implementation_paths.map(p=><button className="underline mr-2" key={p} onClick={()=>select(p)}>{p}</button>)}
-         <p className="muted">{c.test_ids.length} linked tests · {c.experiment_ids.length} experiments</p>
-       </article>)}
-     </section>
-   </div>
-   <section className="panel min-w-0">
-     <h2>Code & revision history</h2>
-     {!file?<p className="muted">No files generated yet.</p>:<>
-       <div className="row">
-        <select className="control min-w-0 flex-1" aria-label="Generated file" value={file.path} onChange={e=>select(e.target.value)}>
+ const equations=data.extraction?.equations??[]
+ const page=paper?.pages.find(p=>p.page===pageNumber)??paper?.pages[0]
+ function readPage(n:number){goTo(n);change('text')}
+ function openCode(p:string){
+   select(p)
+   if(editor.current&&editor.current.getBoundingClientRect().top>window.innerHeight*.6)editor.current.scrollIntoView({block:'start'})
+   editor.current?.focus({preventScroll:true})
+ }
+ const done=finished(run.status)
+ return <div className="paper-workspace">
+   <section className="panel paper-pane">
+     <div className="pane-title"><BookOpen size={19}/><h2>{section==='claims'?'Scientific claims · '+data.claims.length:section==='equations'?'Equations · '+equations.length:'Paper text'}</h2>
+       <a className="text-link" href={api.paperUrl(run.project_id)} target="_blank" rel="noreferrer">Original PDF <ExternalLink size={13}/></a>
+     </div>
+     {error&&<p className="notice">{error}</p>}
+     {paper?.dataset_filename&&<p className="muted">Dataset · {paper.dataset_filename}</p>}
+     <div className="paper-switch" role="group" aria-label="Paper evidence">
+       {([['claims','Claims',data.claims.length],['equations','Equations',equations.length],['text','Pages',paper?.pages.length]] as const).map(([id,label,count])=>
+         <button key={id} aria-pressed={section===id} onClick={()=>change(id)}>{label} <span>{count??'–'}</span></button>)}
+     </div>
+     {!!data.extraction?.warnings?.length&&<details className="notice"><summary>Extraction warnings · {data.extraction.warnings.length}</summary>
+       {data.extraction.warnings.map((w,i)=><p key={i}>{w}</p>)}</details>}
+     <div key={section} className="paper-scroll rf-scroll">
+       {section==='claims'&&<>
+         {!data.claims.length&&<div className="waiting"><FileSearch size={28}/><strong>{done?'No claims extracted':'Reading the paper'}</strong>
+           {!done&&<p>Claims and their source passages will appear here.</p>}</div>}
+         {data.claims.map((c,i)=><article key={c.id} className="claim">
+           <div className="row"><span className="claim-label" title={c.id}>Claim {String(i+1).padStart(2,'0')}
+             {paper?.pages.some(p=>p.page===c.source_page)?<button onClick={()=>readPage(c.source_page)}>Page {c.source_page}</button>:<span>Page {c.source_page}</span>}</span>
+             <Status value={c.verdict}/></div>
+           <h3>{c.statement}</h3>
+           {c.source_excerpt&&<blockquote>{c.source_excerpt}</blockquote>}
+           <div className="claim-links">
+             {c.implementation_paths.map(p=>data.files.some(f=>f.path===p)?
+               <button key={p} onClick={()=>openCode(p)}><FileCode2 size={13}/>{p}</button>:<span key={p}>{p}</span>)}
+             <span>{c.test_ids.length} linked {c.test_ids.length===1?'test':'tests'} · {c.experiment_ids.length} {c.experiment_ids.length===1?'experiment':'experiments'}</span>
+           </div>
+           {c.explanation&&<details><summary>Why this verdict <ChevronDown size={14}/></summary><p>{c.explanation}</p></details>}
+         </article>)}
+       </>}
+       {section==='equations'&&<>
+         {!equations.length&&<div className="waiting"><Braces size={26}/>{done||data.extraction?'No equations extracted.':'Waiting for extraction.'}</div>}
+         {equations.map(eq=><article key={eq.id} className="formula">
+           <div className="claim-label">{eq.id}<button onClick={()=>readPage(eq.source_page)} disabled={!paper?.pages.some(p=>p.page===eq.source_page)}>Page {eq.source_page}</button></div>
+           <code>{eq.text}</code>
+         </article>)}
+       </>}
+       {section==='text'&&(page?<div className="page-reader">
+         <div className="row"><label htmlFor="paper-page"><FileText size={15}/>Extracted text</label>
+           <select className="control" id="paper-page" value={page.page} onChange={e=>goTo(Number(e.target.value))}>
+             {paper?.pages.map(p=><option key={p.page} value={p.page}>Page {p.page}</option>)}
+           </select>
+         </div>
+         <p className="rf-scroll" key={page.page}>{page.text||'No text on this page.'}</p>
+       </div>:<p className="waiting">{paper||error?'No pages available.':'Loading pages…'}</p>)}
+     </div>
+   </section>
+   <section className="panel editor-pane" ref={editor} tabIndex={-1} aria-label="Code and versions">
+     <div className="pane-title"><FileCode2 size={19}/><h2>Code & revision history</h2><small>{data.files.length} {data.files.length===1?'file':'files'}</small></div>
+     {!file?<div className="waiting"><Braces size={28}/><strong>{done?'No files generated':'Waiting for generated files'}</strong>
+       {!done&&<p>Independent tests are written before the implementation.</p>}</div>:<>
+       <div className="file-choices">
+        <select className="control" aria-label="Generated file" value={file.path} onChange={e=>select(e.target.value)}>
           {data.files.map(f=><option key={f.path} value={f.path}>{f.path}</option>)}
         </select>
         <select className="control" aria-label="Version" value={current.version} onChange={e=>setVersion(Number(e.target.value))}>
-          {versions.map(v=><option key={v.version} value={v.version}>v{v.version}</option>)}
+          {(versions.length?versions:[current]).map(v=><option key={v.version} value={v.version}>v{v.version}</option>)}
         </select>
-        {previous&&<label><input type="checkbox" checked={compare} onChange={e=>toggle(e.target.checked)}/> Show changes from v{previous.version}</label>}
        </div>
-       <FileContent key={current.path+current.version+(compare?'d':'')} api={api} id={run.id} v={current} prev={compare?previous:undefined}/>
-       <p className="muted">Read-only source. Run generated code only in the restricted Docker sandbox.</p>
+       {previous&&<label className="compare"><input type="checkbox" checked={compare} onChange={e=>toggle(e.target.checked)}/> Show changes from v{previous.version}</label>}
+       <FileContent key={current.path+':'+current.version+(compare?'d':'')} api={api} id={run.id} v={current} prev={compare?previous:undefined}/>
+       <p className="safe-note"><ShieldCheck size={15}/>Read-only source. Run generated code only in the restricted Docker sandbox.</p>
      </>}
    </section>
  </div>
@@ -105,7 +152,7 @@ function Measurements({e}:{e:Experiment}){
    <div className="row"><strong>{e.hypothesis}</strong><Status value={e.status}/></div>
    <p className="muted">{e.dataset} · {metric||'No primary metric'} · {Object.keys(e.configuration.varied||{}).join(', ')}</p>
    {rows.map(([k,v])=><div className="grid grid-cols-[1fr_2fr_1fr] gap-2 items-center text-xs" key={k}>
-     <code>{k}</code><div className="h-2 bg-stone-100"><div className="h-full bg-teal-700" style={{width:100*Math.abs(v.mean)/largest+'%'}}/></div>
+     <code>{k}</code><div className="h-2 bg-blue-50 rounded-full"><div className="h-full bg-blue-600 rounded-full" style={{width:100*Math.abs(v.mean)/largest+'%'}}/></div>
      <span>{num(v.mean)} (n={v.n})</span>
    </div>)}
    {rows.length>0&&<p className="muted">Bar length shows absolute mean. Labels retain the sign.</p>}
@@ -116,12 +163,12 @@ function Measurements({e}:{e:Experiment}){
 export function VisualExplorer({data}:{data:Evidence}){
  return <div className="grid lg:grid-cols-2 gap-4 items-start">
    <section className="panel lg:col-span-2">
-     <h2>Scientific claim graph</h2>
+     <h2 className="evidence-heading"><Network/>Scientific claim graph</h2>
      <p className="muted">{data.graph.nodes.length} nodes · {data.graph.edges.length} links built from this run's equations, claims, code, executed tests, experiments and assumptions. Select a node to follow its evidence.</p>
      <EvidenceGraph key={data.graph.nodes.length} graph={data.graph}/>
    </section>
    <section className="panel lg:col-span-2">
-     <h2>Measured parameter sweeps</h2>
+     <h2 className="evidence-heading"><ChartColumn/>Measured parameter sweeps</h2>
      <p className="muted">Only values measured by this run's experiments are shown. The 3D simulations live separately in Interactive examples.</p>
      {data.experiments.length?<div className="grid lg:grid-cols-2 gap-x-6">{data.experiments.map(e=><Measurements key={e.id} e={e}/>)}</div>:<p>No experiments recorded.</p>}
    </section>
@@ -131,9 +178,9 @@ export function ValidationLab({data}:{data:Evidence}){
  const [filter,setFilter]=useState('all')
  const rows=data.tests.filter(t=>filter==='all'||filter===t.status)
  const count=(s:string)=>data.tests.filter(t=>t.status===s).length
- return <div className="grid gap-4 lg:grid-cols-2 items-start">
+ return <div className="validation-panels grid gap-4 lg:grid-cols-2 items-start">
    <section className="panel">
-     <div className="row"><h2>Independent tests</h2><strong>{percent(passRate(data.tests))} of executed passed</strong></div>
+     <div className="row"><h2 className="evidence-heading"><ClipboardCheck/>Independent tests</h2><strong>{percent(passRate(data.tests))} of executed passed</strong></div>
      <p className="muted">{count('passed')} passed · {count('failed')} failed · {count('error')} errors · {count('skipped')} skipped. Skipped tests and errors never count as passes or as scientific failures.</p>
      <div className="test-filters flex gap-1 flex-wrap">{['all','passed','failed','skipped','error'].map(s=>
        <button key={s} aria-pressed={filter===s} className={'action '+(filter===s?'primary':'')} onClick={()=>setFilter(s)}>{s} ({data.tests.filter(t=>s==='all'||t.status===s).length})</button>)}</div>
@@ -146,10 +193,10 @@ export function ValidationLab({data}:{data:Evidence}){
      </details>)}
    </section>
    <div className="space-y-4">
-     <section className="panel"><h2>Experiments · {data.experiments.length}</h2>
+     <section className="panel"><h2 className="evidence-heading"><FlaskConical/>Experiments · {data.experiments.length}</h2>
      {!data.experiments.length&&<p className="muted">No experiments were run.</p>}
      {data.experiments.map(e=><Measurements key={e.id} e={e}/>)}</section>
-     <section className="panel"><h2>Assumption registry · {data.assumptions.length}</h2>
+     <section className="panel"><h2 className="evidence-heading"><NotebookPen/>Assumption registry · {data.assumptions.length}</h2>
      {data.assumptions.map(a=><article className="record" key={a.id}><Status value={a.status}/> {a.risk_level} risk
        <p><strong>{a.description}</strong></p><p>{a.chosen_interpretation}</p><p>{a.observed_impact}</p><p className="muted">{a.uncertainty}</p>
      </article>)}</section>
@@ -158,10 +205,10 @@ export function ValidationLab({data}:{data:Evidence}){
 }
 export function Results({data}:{data:Evidence}){
  const report=data.report
- if(!report)return <section className="panel">The report becomes available after the run ends.</section>
+ if(!report)return <section className="panel waiting"><ScrollText/>No report available for this run yet.</section>
  const scope=report.scope==='component_level'?'Component-level reproduction. It does not reproduce the complete paper.':words(report.scope)
  return <section className="panel">
-   <div className="row"><h2>Reproduction report</h2><Status value={report.run_status}/></div>
+   <div className="row"><h2 className="evidence-heading"><ScrollText/>Reproduction report</h2><Status value={report.run_status}/></div>
    <p>{scope}{report.provider?<span className="muted"> · generated by {words(report.provider.name)} ({report.provider.model})</span>:null}</p>
    <div className="report-metrics grid grid-cols-2 md:grid-cols-4 gap-3">
      {[['Executed tests passed',percent(passRate(data.tests))],['Repair iterations',report.summary.repair_iterations_used],

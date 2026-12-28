@@ -1,7 +1,7 @@
 """Compact, per-agent views of the structured requirements.
 
-Each agent receives only the fields it needs, as minified JSON. Paper text is never forwarded (only the understanding
-agent sees a deterministically selected excerpt).
+Each agent receives only the fields it needs. Verification and experiment design also
+receive a bounded, separately delimited selection of the paper's experimental protocol.
 """
 from __future__ import annotations
 
@@ -27,9 +27,11 @@ def _choices(u):
 
 def view_for_tests(u: dict) -> str:
     """Tests are derived from claims, equations and the interface contract only (never from code)."""
-    return compact({"claims": [{"id": c["id"], "statement": c["statement"], "equation_ids": c.get("equation_ids", [])} for c in u["claims"]],
+    return compact({"claims": [{"id": c["id"], "statement": c["statement"], "equation_ids": c.get("equation_ids", []),
+                                "page": c.get("source_page")} for c in u["claims"]],
                     "equations": _eqs(u), "components": _comps(u), "requirements": u.get("requirements", []),
-                    "assumption_choices": _choices(u)})
+                    "assumption_choices": _choices(u), "datasets": u.get("datasets", []),
+                    "metrics": u.get("metrics", [])})
 
 
 def view_for_code(u: dict) -> str:

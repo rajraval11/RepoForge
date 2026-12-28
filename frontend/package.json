@@ -9,6 +9,7 @@
     "preview": "vite preview --host localhost --port 5173 --strictPort",
     "test": "node --experimental-strip-types --test src/math/twins.test.ts src/services/backendClient.test.ts src/lib/lib.test.ts",
     "e2e": "node e2e/journey.mjs",
+    "e2e:examples": "node --experimental-strip-types e2e/examples.mjs",
     "e2e:saved": "node e2e/saved-runs.mjs"
   },
   "dependencies": {

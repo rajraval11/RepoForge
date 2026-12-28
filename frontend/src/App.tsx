@@ -1,25 +1,15 @@
 import {toneOf} from './lib/status'
-import {Component,type ReactNode,lazy,Suspense,useEffect,useRef,useMemo,useState} from 'react'
-import {Menu,RefreshCw,Settings,X,FolderOpen,ArrowUpRight,ChevronDown,Container,Search} from 'lucide-react'
+import {Component,type ReactNode,useEffect,useRef,useMemo,useState} from 'react'
+import {Menu,RefreshCw,X,FolderOpen,ArrowUpRight,ChevronDown,Container,Search} from 'lucide-react'
 import {Sidebar,type NavItem} from './components/Sidebar'
 import {Launchpad} from './workspaces/Launchpad'
-import {Workbench} from './workspaces/Workbench'
+import {ExampleWorkspace} from './workspaces/ExampleWorkspace'
 import {RunView} from './workspaces/RunView'
 import type {WorkspaceTab} from './types/contracts'
 import {PRESET_RUNS} from './data/presets'
 import {parseRoute as parseHash,routeOf} from './lib/route'
 import {apiClient,normalizeUrl,readiness,type Client,type Run,type Health,type Project,type Submission} from './services/backendClient'
 
-const Explorer=lazy(()=>import('./workspaces/DigitalTwinView').then(m=>({default:m.DigitalTwinView})))
-class ExampleBoundary extends Component<{children:ReactNode}>{
- state={unavailable:false}
- static getDerivedStateFromError(){return {unavailable:true}}
- render(){
-   return this.state.unavailable
-     ?<section className="panel">The 3D example could not load. Check WebGL 2 support or choose Paper &amp; Code to inspect the example.</section>
-     :this.props.children
- }
-}
 // A render error inside a run view shows a message and a retry button instead of a blank page. It is keyed by RUN only:
 // switching screens must keep RunView (its evidence, timers and SSE stream) mounted. A screen switch clears a shown error
 // through `resetOn` instead of remounting.
@@ -41,7 +31,7 @@ const tabs:NavItem[]=[
  {id:'lab-bench',label:'Validation Lab',description:'Review independent tests, experiments and uncertainty.'},
  {id:'passport-arena',label:'Results & Reports',description:'Read the final report and download the reproduction package.'}
 ]
-function History({api,open,configure}:{api:Client;open:(id:string)=>void;configure:()=>void}){
+function History({api,open}:{api:Client;open:(id:string)=>void}){
  const [projects,setProjects]=useState<Project[]>([])
  const [runs,setRuns]=useState<Run[]>([])
  const [project,select]=useState('')
@@ -80,8 +70,7 @@ function History({api,open,configure}:{api:Client;open:(id:string)=>void;configu
    {loading||error||!projects.length?<div className="history-empty">
      <div className="empty-art"><FolderOpen size={34}/></div>
      <strong>{loading?'Loading projects…':error?'Projects unavailable':'No saved projects yet'}</strong>
-     {!loading&&(error?<><p>Check your server connection to load saved projects.</p>
-       <button className="text-link" onClick={configure}>Connection settings <ArrowUpRight size={15}/></button></>:
+     {!loading&&(error?<p>Refresh saved projects to try again.</p>:
        <p>Your projects and run history will appear here after you start a run.</p>)}
    </div>:<>
      {projects.length>3&&<label className="project-filter"><Search size={15}/>
@@ -115,21 +104,22 @@ function Dialog({name,close,children}:{name:string;close:()=>void;children:React
    {children}</section>
  </dialog>
 }
-const defaultBase='http://localhost:8000/api/v1'
 function initialBase(){
- try{return normalizeUrl(localStorage.getItem('rf.api')||defaultBase)}catch{return defaultBase}
+ // A deployed app always uses its own origin. Only local Vite development
+ // needs a separate port and a loopback override for the saved-run tests.
+ if(!import.meta.env.DEV)return '/api/v1'
+ const local='http://localhost:8000/api/v1'
+ try{return normalizeUrl(localStorage.getItem('rf.api')||local)}catch{return local}
 }
 export default function App(){
- const [base,setBase]=useState(initialBase)
- const [draft,setDraft]=useState(base)
+ const [base]=useState(initialBase)
  const [guide,setGuide]=useState(false)
  const [checked,setChecked]=useState(false)
- const [settings,show]=useState(false)
- const [notice,notify]=useState('')
  const api=useMemo(()=>apiClient(base),[base])
  const [health,setHealth]=useState<Health|null>(null)
  const [failure,setFailure]=useState('')
  const [busy,step]=useState('')
+ const [upload,setUpload]=useState({id:'',name:''})
  const [version,refresh]=useState(0)
  const [collapsed,collapse]=useState(false)
  const [mobile,drawer]=useState(false)
@@ -146,6 +136,7 @@ export default function App(){
    window.addEventListener('hashchange',sync)
    return ()=>window.removeEventListener('hashchange',sync)
  },[])
+ useEffect(()=>{window.scrollTo(0,0)},[tab,selected])
  const demo=PRESET_RUNS.find(r=>r.id===selected)
  const page=tabs.find(t=>t.id===tab)!
  useEffect(()=>{
@@ -172,20 +163,10 @@ export default function App(){
      if(block)throw Error(block)
      if(h.llm_provider==='gemini'&&!window.confirm('This server uses Gemini. Send this paper for analysis and consume model quota?'))return
      const r=await api.launch(input,step)
+     setUpload({id:r.id,name:input.paper.name})
      open(r.id)
    }catch(e){setFailure(String(e))}
    finally{step('');refresh(n=>n+1)}
- }
- function configure(){setDraft(base);notify('');show(true)}
- function connect(){
-   try{
-     const next=normalizeUrl(draft)
-     if(next!==base){
-       localStorage.setItem('rf.api',next);setBase(next);setHealth(null);setChecked(false)
-       select('');choose('launchpad')
-     }
-     refresh(n=>n+1);show(false)
-   }catch(e){notify(String(e))}
  }
  return <div className="flex min-h-screen text-zinc-900">
    <Sidebar items={tabs} activeTab={tab} onSelectTab={choose} collapsed={collapsed}
@@ -201,20 +182,14 @@ export default function App(){
            {!checked?'Connecting…':!health?'Disconnected':health.archive_preview?'Read-only archive':health.llm_provider==='offline'?'Offline reference':health.llm_provider}
          </span>
          {health&&<span className="docker"><Container size={15}/> Docker {health.sandbox.available?'ready':'unavailable'}</span>}
-         <button className="icon-btn" disabled={!!busy} onClick={configure} aria-label="Connection settings" title="Connection settings"><Settings size={18}/></button>
+         {checked&&!health&&<button className="text-link" disabled={!!busy} onClick={()=>{setChecked(false);refresh(n=>n+1)}}>Retry</button>}
        </div>
      </header>
      <main className="page-shell">
        {tab==='launchpad'?<Launchpad blocked={checked?readiness(health):"Checking connection…"} busy={busy} error={failure} demoId={demo?.id||''}
-         onLaunch={launch} explore={open} history={<History configure={configure} key={base+version+Boolean(health)} api={api} open={open}/>}/>:
+         onLaunch={launch} explore={open} history={<History key={base+version+Boolean(health)} api={api} open={open}/>}/>:
        !selected?<section className="panel empty-screen"><img src="/favicon.svg" alt="" width={42}/><h1>{page.label}</h1><p>{page.description}</p><button className="action primary" onClick={()=>choose('launchpad')}>Choose a project</button></section>:
-       demo?<div className="illustration space-y-4">
-          <div className="notice"><strong>Illustrative demo · {demo.paper.title}</strong> All figures, paper previews, code, tests and repairs here are examples. No Docker or model run was performed.
-          <button className="underline" onClick={()=>choose('launchpad')}>Back to projects</button></div>
-          {tab==='digital-twin'?<ExampleBoundary key={demo.id}><Suspense fallback={<p>Loading explorer…</p>}><Explorer run={demo} onNavigate={choose}/></Suspense></ExampleBoundary>:
-          tab==='workbench'?<Workbench run={demo}/>:
-          <div className="panel">Open a backend run to see independent validation and downloadable evidence.</div>}
-       </div>:<ViewBoundary key={base+selected} resetOn={tab}><RunView key={base+selected} id={selected} api={api} tab={tab} navigate={choose} blocked={readiness(health)}/></ViewBoundary>}
+       demo?<ExampleWorkspace key={demo.id} run={demo} tab={tab} navigate={choose} switchExample={open}/>:<ViewBoundary key={base+selected} resetOn={tab}><RunView key={base+selected} id={selected} paperName={selected===upload.id?upload.name:undefined} api={api} tab={tab} navigate={choose} blocked={readiness(health)}/></ViewBoundary>}
      </main>
    </div>
    {guide&&<Dialog name="Quick guide" close={()=>setGuide(false)}>
@@ -225,15 +200,6 @@ export default function App(){
        <li><strong>Review the result</strong>Read the limitations and download the report or ZIP in Results &amp; Reports.</li>
      </ol>
      <button className="action primary" onClick={()=>{setGuide(false);choose('launchpad')}}>Go to projects <ArrowUpRight size={16}/></button>
-   </Dialog>}
-   {settings&&<Dialog name="Connection settings" close={()=>show(false)}>
-       <details onToggle={e=>{if(!e.currentTarget.open){setDraft(base);notify('')}}}>
-         <summary>Change server</summary>
-         <label className="block">Local server address<input className="control w-full mt-2" value={draft} onChange={e=>{setDraft(e.target.value);notify('')}}/></label>
-       </details>
-       <div className="row"><button className="action" onClick={async()=>{try{const h=await apiClient(draft).health();notify(readiness(h)||'Ready · '+h.llm_provider+' · '+h.sandbox.image)}catch(e){notify(String(e))}}}>Test connection</button>
-       <button className="action primary" disabled={!!busy} onClick={connect}>Apply</button></div>
-       {notice&&<p role="status" className={notice.startsWith('Ready')?'notice success':'notice'}>{notice}</p>}
    </Dialog>}
  </div>
 }

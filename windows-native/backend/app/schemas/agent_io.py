@@ -5,7 +5,10 @@ Internal richer models (ExperimentSpec, ExperimentPlan) are produced from the fl
 """
 from __future__ import annotations
 
-from pydantic import BaseModel
+import ast
+import re
+
+from pydantic import BaseModel, model_validator
 
 from .experiment import ExperimentSpec
 from .test_result import TestSpec
@@ -38,6 +41,35 @@ class TestBundle(BaseModel):
     __test__ = False
     files: list[SourceFile]
     specs: list[TestSpec]
+
+    def test_functions(self) -> set[tuple[str, str]]:
+        """Find declared pytest functions without importing or executing generated code."""
+        found = set()
+        for f in self.files:
+            name = f.path.rsplit("/", 1)[-1]
+            if not (f.path.startswith("tests/") and name.endswith(".py")
+                    and (name.startswith("test_") or name.endswith("_test.py"))):
+                continue
+            try:
+                tree = ast.parse(f.content)
+            except (SyntaxError, ValueError, RecursionError):
+                # A named test with a syntax slip can still use the pre-freeze correction.
+                names = re.findall(r"(?m)^[ \t]*def[ \t]+(test\w*)[ \t]*\(", f.content)
+            else:
+                nodes = tree.body + [n for cls in tree.body if isinstance(cls, ast.ClassDef)
+                                     and cls.name.startswith("Test") for n in cls.body]
+                names = [n.name for n in nodes if isinstance(n, ast.FunctionDef) and n.name.startswith("test")]
+            found.update((f.path, n) for n in names)
+        return found
+
+    @model_validator(mode="after")
+    def require_registered_test(self) -> TestBundle:
+        # Both freshly generated responses and previous cache entries pass through here.
+        functions = self.test_functions()
+        if not any((s.file, s.name) in functions for s in self.specs):
+            raise ValueError("No matching independent tests. Return complete tests/test_*.py files "
+                             "and nonempty specs with the exact file and function name for each test.")
+        return self
 
 
 class NamedValue(BaseModel):

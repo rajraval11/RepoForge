@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { ReproductionRun } from '../types/contracts';
-import { ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import { Network, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 
 interface ClaimGraphSVGProps {
   run: ReproductionRun;
@@ -17,49 +17,40 @@ export const ClaimGraphSVG: React.FC<ClaimGraphSVGProps> = ({
 }) => {
   const [zoom, setZoom] = useState(1);
 
-  const claims = run.paper.claims.slice(0, 4);
-  const rowHeight = 98;
-  const height = Math.max(260, 76 + claims.length * rowHeight);
+  const claims = run.paper.claims;
+  const spec = run.files.find(f=>f.role==='spec')?.path;
+  const rowHeight = 85;
+  const height = 40 + claims.length * rowHeight;
   const width = 940;
 
   return (
-    <div className="flex flex-col bg-white border border-[#E5E0D5] rounded-[3px] overflow-hidden">
-      <div className="flex items-center justify-between px-3.5 py-2 bg-[#FAF8F4] border-b border-[#E5E0D5]">
-        <div className="text-[11px] font-semibold tracking-wider uppercase text-[#18181B]">
-          Scientific Claim Graph (SVG DAG)
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Zoom out graph"
-            onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.1).toFixed(2))))}
-            className="p-1 text-[#57534E] hover:text-[#18181B] border border-[#E5E0D5] bg-white rounded-[2px]"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
-          <span className="px-2 text-[11px] font-mono text-[#57534E] tabular-nums">{Math.round(zoom * 100)}%</span>
-          <button
-            type="button"
-            aria-label="Zoom in graph"
-            onClick={() => setZoom((z) => Math.min(1.4, Number((z + 0.1).toFixed(2))))}
-            className="p-1 text-[#57534E] hover:text-[#18181B] border border-[#E5E0D5] bg-white rounded-[2px]"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Reset graph zoom"
-            onClick={() => setZoom(1)}
-            className="p-1 text-[#57534E] hover:text-[#18181B] border border-[#E5E0D5] bg-white rounded-[2px]"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
+    <section className="panel demo-map">
+      <div className="row">
+        <h2><Network/>Claim map</h2>
+        <div className="demo-pager">
+          <button className="icon-btn" aria-label="Zoom out graph" disabled={zoom<=0.75} onClick={()=>setZoom(z=>Math.max(.75,z-.125))}><ZoomOut size={16}/></button>
+          <span>{Math.round(zoom*100)}%</span>
+          <button className="icon-btn" aria-label="Zoom in graph" disabled={zoom>=1.5} onClick={()=>setZoom(z=>Math.min(1.5,z+.125))}><ZoomIn size={16}/></button>
+          <button className="icon-btn" aria-label="Reset zoom" onClick={()=>setZoom(1)}><RotateCcw size={15}/></button>
         </div>
       </div>
-
-      <div className="overflow-auto p-3 bg-[#FAF8F4]/50 rf-scroll">
+      <p className="muted">Select a claim to follow its evidence. Select a file to inspect the code below.</p>
+      <div className="compact-claims">
+        {claims.map(c=><article key={c.id}>
+          <button aria-pressed={c.id===selectedClaimId} onClick={()=>onSelectClaim(c.id)}>
+            <small>{c.code} · Page {c.pageNumber} · {c.verdict.toLowerCase()}</small>
+            <strong>{c.title}</strong>
+            <span>{c.equationDisplay}</span>
+          </button>
+          {c.id===selectedClaimId&&<div>
+            <button className="text-link" onClick={()=>onJumpToFile(c.linkedFile)}>{c.linkedFile} · {c.linkedLines}</button>
+            <small>{run.tests.find(t=>t.id===c.linkedTestId)?.name}</small>
+          </div>}
+        </article>)}
+      </div>
+      <div className="overflow-auto rf-scroll">
         <div
-          style={{ width: zoom === 1 ? '100%' : `${Math.round(width * zoom)}px` }}
+          style={{ minWidth:width*zoom, width: zoom===1 ? '100%' : `${Math.round(width * zoom)}px` }}
           className="transition-all duration-150"
         >
           <svg
@@ -84,7 +75,7 @@ export const ClaimGraphSVG: React.FC<ClaimGraphSVGProps> = ({
                 fontSize="10"
                 fontWeight="600"
                 letterSpacing="0.08em"
-                fill="#78716C"
+                fill="#627490"
                 fontFamily="DM Sans, sans-serif"
               >
                 {col.label}
@@ -103,9 +94,9 @@ export const ClaimGraphSVG: React.FC<ClaimGraphSVGProps> = ({
                     ? { bg: '#FEF3C7', stroke: '#B45309', text: '#B45309' }
                     : claim.verdict === 'CONTRADICTED'
                       ? { bg: '#FEE2E2', stroke: '#C23B22', text: '#C23B22' }
-                      : { bg: '#F2EFE9', stroke: '#78716C', text: '#57534E' };
+                      : { bg: '#F2EFE9', stroke: '#627490', text: '#415a7e' };
 
-              const edgeColor = selected ? '#18181B' : '#C9C2B3';
+              const edgeColor = selected ? '#182b4b' : '#b1c4dc';
               const edgeWidth = selected ? 1.8 : 1.2;
 
               return (
@@ -124,29 +115,29 @@ export const ClaimGraphSVG: React.FC<ClaimGraphSVGProps> = ({
                       y={y}
                       width="146"
                       height="64"
-                      rx="3"
-                      fill={selected ? '#FEF3C7' : '#FFFFFF'}
-                      stroke={selected ? '#D99B26' : '#E5E0D5'}
+                      rx="9"
+                      fill={selected ? '#eaf1ff' : '#FFFFFF'}
+                      stroke={selected ? '#315bea' : '#d6e1f1'}
                       strokeWidth={selected ? 1.6 : 1}
                     />
-                    <text x="22" y={y + 20} fontSize="10.5" fontWeight="700" fill="#18181B" fontFamily="JetBrains Mono, monospace">
+                    <text x="22" y={y + 20} fontSize="10.5" fontWeight="700" fill="#182b4b" fontFamily="JetBrains Mono, monospace">
                       {claim.code}
                     </text>
-                    <text x="22" y={y + 36} fontSize="10" fill="#57534E" fontFamily="DM Sans, sans-serif">
+                    <text x="22" y={y + 36} fontSize="10" fill="#415a7e" fontFamily="DM Sans, sans-serif">
                       {claim.title.length > 20 ? claim.title.slice(0, 20) + '…' : claim.title}
                     </text>
-                    <text x="22" y={y + 52} fontSize="9.5" fill="#78716C" fontFamily="JetBrains Mono, monospace">
+                    <text x="22" y={y + 52} fontSize="9.5" fill="#627490" fontFamily="JetBrains Mono, monospace">
                       p.{claim.pageNumber}, col {claim.column}
                     </text>
                   </g>
 
                   {/* Node 2: Equation */}
                   <g onClick={() => onSelectClaim(claim.id)} style={{ cursor: 'pointer' }}>
-                    <rect x="176" y={y} width="160" height="64" rx="3" fill="#FFFFFF" stroke="#E5E0D5" />
-                    <text x="186" y={y + 20} fontSize="9.5" fontWeight="600" fill="#B45309" fontFamily="DM Sans, sans-serif">
+                    <rect x="176" y={y} width="160" height="64" rx="9" fill="#FFFFFF" stroke="#d6e1f1" />
+                    <text x="186" y={y + 20} fontSize="9.5" fontWeight="600" fill="#315bea" fontFamily="DM Sans, sans-serif">
                       {claim.equationLabel}
                     </text>
-                    <text x="186" y={y + 42} fontSize="9.5" fill="#18181B" fontFamily="JetBrains Mono, monospace">
+                    <text x="186" y={y + 42} fontSize="9.5" fill="#182b4b" fontFamily="JetBrains Mono, monospace">
                       {claim.equationDisplay.length > 22
                         ? claim.equationDisplay.slice(0, 22) + '…'
                         : claim.equationDisplay}
@@ -154,37 +145,37 @@ export const ClaimGraphSVG: React.FC<ClaimGraphSVGProps> = ({
                   </g>
 
                   {/* Node 3: Frozen Interface */}
-                  <g onClick={() => onJumpToFile('spec/interface.py')} style={{ cursor: 'pointer' }}>
-                    <rect x="354" y={y} width="152" height="64" rx="3" fill="#FAF8F4" stroke="#D4CEC1" />
-                    <text x="364" y={y + 24} fontSize="9.5" fontWeight="600" fill="#18181B" fontFamily="JetBrains Mono, monospace">
-                      spec/interface.py
+                  <g onClick={() => {onSelectClaim(claim.id);onJumpToFile(spec??claim.linkedFile)}} style={{ cursor: 'pointer' }}>
+                    <rect x="354" y={y} width="152" height="64" rx="9" fill="#eef3ff" stroke="#d4e2ff" />
+                    <text x="364" y={y + 24} fontSize="9.5" fontWeight="600" fill="#182b4b" fontFamily="JetBrains Mono, monospace">
+                      {spec??'Inline interface'}
                     </text>
-                    <text x="364" y={y + 44} fontSize="9" fill="#78716C" fontFamily="DM Sans, sans-serif">
-                      SHA-256 Frozen Contract
+                    <text x="364" y={y + 44} fontSize="9" fill="#627490" fontFamily="DM Sans, sans-serif">
+                      {spec?'Fixed interface':'Included in code'}
                     </text>
                   </g>
 
                   {/* Node 4: Code Location */}
-                  <g onClick={() => onJumpToFile(claim.linkedFile)} style={{ cursor: 'pointer' }}>
-                    <rect x="524" y={y} width="144" height="64" rx="3" fill="#1B1E21" stroke="#2C3136" />
-                    <text x="534" y={y + 25} fontSize="9.5" fill="#E7E5E4" fontFamily="JetBrains Mono, monospace">
+                  <g onClick={() => {onSelectClaim(claim.id);onJumpToFile(claim.linkedFile)}} style={{ cursor: 'pointer' }}>
+                    <rect x="524" y={y} width="144" height="64" rx="9" fill="#152b54" stroke="#193263" />
+                    <text x="534" y={y + 25} fontSize="9.5" fill="#f4f8ff" fontFamily="JetBrains Mono, monospace">
                       {claim.linkedFile.replace('src/', '').replace('tests/', '')}
                     </text>
-                    <text x="534" y={y + 44} fontSize="9" fill="#4ADE80" fontFamily="JetBrains Mono, monospace">
+                    <text x="534" y={y + 44} fontSize="9" fill="#88ffdd" fontFamily="JetBrains Mono, monospace">
                       Lines {claim.linkedLines}
                     </text>
                   </g>
 
                   {/* Node 5: 3-Tier Test */}
                   <g onClick={() => onSelectClaim(claim.id)} style={{ cursor: 'pointer' }}>
-                    <rect x="686" y={y} width="126" height="64" rx="3" fill="#FFFFFF" stroke="#E5E0D5" />
-                    <text x="696" y={y + 22} fontSize="9.5" fontWeight="600" fill="#57534E" fontFamily="DM Sans, sans-serif">
-                      Tier {test?.tier || 1} Oracle
+                    <rect x="686" y={y} width="126" height="64" rx="9" fill="#FFFFFF" stroke="#d6e1f1" />
+                    <text x="696" y={y + 22} fontSize="9.5" fontWeight="600" fill="#415a7e" fontFamily="DM Sans, sans-serif">
+                      Tier {test?.tier} check
                     </text>
-                    <text x="696" y={y + 40} fontSize="8.8" fill="#18181B" fontFamily="JetBrains Mono, monospace">
+                    <text x="696" y={y + 40} fontSize="8.8" fill="#182b4b" fontFamily="JetBrains Mono, monospace">
                       {(test?.name || 'test_oracle').slice(0, 17)}
                     </text>
-                    <text x="696" y={y + 54} fontSize="8.8" fill="#78716C" fontFamily="JetBrains Mono, monospace">
+                    <text x="696" y={y + 54} fontSize="8.8" fill="#627490" fontFamily="JetBrains Mono, monospace">
                       {test?.residual || 'OK'}
                     </text>
                   </g>
@@ -196,7 +187,7 @@ export const ClaimGraphSVG: React.FC<ClaimGraphSVGProps> = ({
                       y={y + 18}
                       width="94"
                       height="28"
-                      rx="3"
+                      rx="9"
                       fill={verdictColors.bg}
                       stroke={verdictColors.stroke}
                       strokeWidth="0.9"
@@ -219,6 +210,6 @@ export const ClaimGraphSVG: React.FC<ClaimGraphSVGProps> = ({
           </svg>
         </div>
       </div>
-    </div>
+    </section>
   );
 };

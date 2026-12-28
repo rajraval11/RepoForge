@@ -8,6 +8,7 @@ from ...database.session import get_db, utcnow_iso
 from ...orchestration.graph import run_manager
 from ...schemas.run import Run, RunCreate
 from ...services.event_manager import emit
+from ...services.public_access import admit_run
 from ...utils.storage import paper_path
 from ..deps import project_or_404, run_or_404, run_out
 from ..errors import ApiError
@@ -33,6 +34,7 @@ def create_run(project_id: str, body: RunCreate | None = Body(default=None), db:
         body = body or RunCreate()
         cfg = body.model_dump()
         cfg["objective"] = body.objective or p.objective
+        admit_run(db, cfg)
         run = RunRepo(db).create(p.id, cfg)
         ProjectRepo(db).touch(p, latest_run_id=run.id, status="queued")
         commit_or_conflict(db)  # the worker thread must see the committed rows; the unique index rejects a racing twin
@@ -80,6 +82,7 @@ def resume_run(run_id: str, db: Session = Depends(get_db)):
             raise ApiError(409, "RUN_ACTIVE", "Run is still shutting down; retry shortly")
         reject_if_active(db, r.project_id, run_manager, "This run cannot resume", exclude=r.id)
         _require_orchestration()
+        admit_run(db, dict(r.config))
         RunRepo(db).update(r, status="queued", cancel_requested=0, error=None, finished_at=None)
         ProjectRepo(db).touch(ProjectRepo(db).get(r.project_id), latest_run_id=r.id, status="queued")
         commit_or_conflict(db)

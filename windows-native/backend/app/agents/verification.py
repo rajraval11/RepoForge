@@ -21,21 +21,21 @@ class VerificationAgent:
     def __init__(self, llm: LLMClient, use_llm_explanations: bool = False):
         self.llm = llm
         self.use_llm_explanations = use_llm_explanations
+        self.paper_note = ""
         # Exact sandbox libraries; the executor replaces this with what the sandbox image reports.
         self.sandbox_note = senv.prompt_block(senv.PINNED, senv.PINNED_PYTHON)
 
     # ------------------------------------------------------------ test generation (independent of code)
     def generate_tests(self, u: dict) -> tuple[TestBundle, list[str]]:
         bundle = self.llm.structured("generate_tests", TestBundle, load_prompt("tests"),
-                                     self.sandbox_note + "\n\nWrite independent tests for:\n" + view_for_tests(u),
+                                     self.sandbox_note + self.paper_note + "\n\nWrite independent tests for:\n" + view_for_tests(u),
                                      context={"algorithm_id": u.get("algorithm_id"), "understanding": u})
         warnings: list[str] = []
         claim_ids = {c["id"] for c in u["claims"]}
-        src = {f.path: f.content for f in bundle.files}
+        functions = bundle.test_functions()
         good = []
         for s in bundle.specs:
-            body = src.get(s.file, "")
-            if not re.search(rf"def {re.escape(s.name)}\(", body):
+            if (s.file, s.name) not in functions:
                 warnings.append(f"spec {s.id} dropped: function {s.name} not found in {s.file}")
                 continue
             s.claim_ids = [c for c in s.claim_ids if c in claim_ids]
@@ -45,7 +45,7 @@ class VerificationAgent:
 
     def fix_tests(self, test_files: dict[str, str], evidence: list[str], required_names: list[str]) -> tuple[dict[str, str], str]:
         """Repair a defect in the test files themselves. Returns (changed files, justification). Never sees the implementation."""
-        prompt = (self.sandbox_note + "\n\nSandbox error evidence:\n" + "\n".join(evidence[:8]) + "\n\nCurrent test files:\n"
+        prompt = (self.sandbox_note + self.paper_note + "\n\nSandbox error evidence:\n" + "\n".join(evidence[:8]) + "\n\nCurrent test files:\n"
                   + "\n".join(f"--- {p} ---\n{c}" for p, c in test_files.items()))
         res = self.llm.structured("fix_tests", CodeBundle, load_prompt("fix_tests"), prompt, context={"evidence": evidence})
         out = {f.path: f.content for f in res.files if f.path in test_files and f.content != test_files[f.path]}
@@ -65,7 +65,7 @@ class VerificationAgent:
         cl = [{"id": c["id"], "statement": c["statement"]} for c in claims if any(c["id"] in f["claim_ids"] for f in failing)]
         used = {p: c for p, c in test_files.items()
                 if any(re.search(rf"def {re.escape(f['name'])}\(", c) for f in failing)}
-        prompt = (f"{self.sandbox_note}\n\nFailing evidence: {json.dumps(ev, separators=(',', ':'))}\nClaims: {json.dumps(cl, separators=(',', ':'))}\n"
+        prompt = (f"{self.sandbox_note}{self.paper_note}\n\nFailing evidence: {json.dumps(ev, separators=(',', ':'))}\nClaims: {json.dumps(cl, separators=(',', ':'))}\n"
                   f"Implementation agent's suspicion about the test: {suspect_reason or 'none (the test failed again after a code repair)'}\n"
                   + "\n".join(f"--- {p} ---\n{c}" for p, c in used.items()))
         res = self.llm.structured("review_test", ReviewDecision, load_prompt("review_test"), prompt, context={"failing": ev})

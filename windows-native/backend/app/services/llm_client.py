@@ -124,10 +124,13 @@ class GeminiClient(LLMClient):
 
     def structured(self, task, schema, system, prompt, context=None, images=None):
         """Gemini structured output with caching. There is NO fallback to another provider: failures raise LLMError."""
-        from . import llm_cache
+        from . import llm_cache, public_access
 
         agent = TASKS.get(task, ("unknown", 0))[0]
-        key = llm_cache.make_key(self.provider, self.model, task, schema.__name__, system, prompt, images)
+        public = public_access.enabled()
+        run_id = getattr(self, "public_run_id", None)
+        namespace = f"{self.provider}:{run_id}" if public else self.provider
+        key = llm_cache.make_key(namespace, self.model, task, schema.__name__, system, prompt, images)
         if self.use_cache and (hit := llm_cache.get(key)):
             try:
                 out = schema.model_validate_json(hit["output"])
@@ -158,11 +161,18 @@ class GeminiClient(LLMClient):
             t0 = time.time()
             p_tok = o_tok = 0
             cfg = self._config(types, schema, system, task)
+            if public:
+                request_text = system + parts[0] + json.dumps(schema.model_json_schema())
+                estimate = len(request_text.encode("utf-8")) + 1024 + 4096 * len(images or []) + output_cap
+                self._check_budget(estimate)
+                reservation = public_access.reserve(run_id, estimate)
             try:
                 resp = self._client.models.generate_content(model=self.model, contents=parts, config=cfg)
                 um = getattr(resp, "usage_metadata", None)
                 p_tok = getattr(um, "prompt_token_count", 0) or 0
                 o_tok = (getattr(um, "candidates_token_count", 0) or 0) + (getattr(um, "thoughts_token_count", 0) or 0)
+                if public and p_tok and o_tok:
+                    public_access.settle(reservation, max(p_tok + o_tok, getattr(um, "total_token_count", 0) or 0))
                 self._record(p_tok, o_tok)
                 if getattr(resp, "parsed", None) is not None and isinstance(resp.parsed, schema):
                     out = resp.parsed
@@ -179,9 +189,14 @@ class GeminiClient(LLMClient):
             except (ValidationError, json.JSONDecodeError) as e:
                 attempt += 1
                 last_err = e
+                detail = str(e)[:500]
+                if task == "generate_tests":
+                    detail = ("Return complete tests/test_*.py files and a nonempty specs array. "
+                              "Every spec must name an actual test function in the matching file. "
+                              "Include all required fields and use the supplied claim IDs.")
                 self._telemetry(task=task, agent=agent, attempt=attempt, latency_s=round(time.time() - t0, 3), prompt_tokens=p_tok,
-                                output_tokens=o_tok, ok=False, error=f"schema validation: {type(e).__name__}: {str(e)[:200]}", cache_hit=False)
-                parts = [prompt + f"\n\nYour previous output failed schema validation: {str(e)[:500]}. Return valid JSON only."]
+                                output_tokens=o_tok, ok=False, error=f"schema validation: {type(e).__name__}: {detail[:200]}", cache_hit=False)
+                parts[0] = prompt + f"\n\nYour previous output failed schema validation: {detail} Return valid JSON only."
             except BudgetExceeded:
                 raise
             except Exception as e:  # network / quota / safety; recorded with the key scrubbed, never swallowed silently
@@ -195,9 +210,17 @@ class GeminiClient(LLMClient):
                     raise LLMError(f"Gemini call for task {task!r} failed permanently (HTTP {code}): {self.scrub(msg)[:220]}") from None
                 rate_limited = code == 429 or "429" in msg or "RESOURCE_EXHAUSTED" in msg or "quota" in msg.lower()
                 if rate_limited:
+                    if public:
+                        public_access.pause()
                     raise QuotaExhausted(f"Gemini quota or rate limit reached for {task!r}. Stopping requests.") from None
-                else:
+                if code == 503 and attempt == 3:
+                    raise LLMError(f"Gemini is temporarily unavailable (503) during {task} after 3 attempts. "
+                                   "Try again later.") from None
+                if attempt < 3:
                     time.sleep(3.0 * attempt)
+        if task == "generate_tests" and isinstance(last_err, (ValidationError, json.JSONDecodeError)):
+            raise LLMError("Gemini did not return a usable independent test suite after 3 attempts. "
+                           "Resume to retry test generation.") from None
         raise LLMError(f"Gemini call for task {task!r} failed after 3 attempts: {type(last_err).__name__}: "
                        f"{self.scrub(str(last_err))[:200]}")
 

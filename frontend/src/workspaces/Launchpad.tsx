@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import {ArrowRight,ChevronDown,Play,SlidersHorizontal,FileText,FileUp,Info,LoaderCircle,FileCheck2} from 'lucide-react'
+import {ArrowRight,ChevronDown,Play,SlidersHorizontal,FileText,FileUp,Info,LoaderCircle,CheckCircle2,X,RefreshCw} from 'lucide-react'
 import {Surface, Preview} from '../components/ScientificArt'
 import {PRESET_RUNS} from '../data/presets'
 import type {Submission} from '../services/backendClient'
@@ -13,6 +13,8 @@ interface Props {
   onLaunch:(input:Submission)=>void; explore:(id:string)=>void; history:React.ReactNode
 }
 export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:Props) {
+ const publicLab=import.meta.env.VITE_PUBLIC_LAB==='1'
+ const limits=publicLab?{tokens:50000,repairs:3,experiments:3}:{tokens:2000000,repairs:10,experiments:20}
  const fileInputRef=useRef<HTMLInputElement>(null)
  const datasetInputRef=useRef<HTMLInputElement>(null)
  const [pdfFile,setPdfFile]=useState<File|null>(null)
@@ -20,14 +22,14 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
  const [budgetSeconds,setBudgetSeconds]=useState(600)
  const [maxTokens,setMaxTokens]=useState(50000)
  const [maxRepairs,setMaxRepairs]=useState(3)
- const [maxExperiments,setMaxExperiments]=useState(5)
+ const [maxExperiments,setMaxExperiments]=useState(publicLab?3:5)
  const clamp=(v:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,Math.round(Number.isFinite(v)?v:lo)))
  const [paperNotes,setPaperNotes]=useState('')
  const [advancedOpen,setAdvancedOpen]=useState(false)
  const [dragActive,setDragActive]=useState(false)
  const [validation,fileError]=useState('')
  function handlePdfSelected(file?:File){
-   if(!file)return
+   if(!file||busy)return
    const problem=!/\.pdf$/i.test(file.name)?'Choose a PDF file.':
      !file.size?'This PDF is empty. Choose another file.':
      file.size>25*1024*1024?'Choose a PDF no larger than 25 MiB.':''
@@ -42,8 +44,8 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
  }
  function start(){
    if(pdfFile&&!blocked&&!busy)onLaunch({paper:pdfFile,dataset:datasetFile,objective:paperNotes,
-    budget:{max_runtime_seconds:budgetSeconds,max_tokens:clamp(maxTokens,1000,2000000),
-      max_repair_iterations:clamp(maxRepairs,0,10),max_experiments:clamp(maxExperiments,0,20)}})
+    budget:{max_runtime_seconds:budgetSeconds,max_tokens:clamp(maxTokens,1000,limits.tokens),
+      max_repair_iterations:clamp(maxRepairs,0,limits.repairs),max_experiments:clamp(maxExperiments,0,limits.experiments)}})
  }
   return (
     <div className="projects">
@@ -69,10 +71,26 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
             onDrop={e=>{e.preventDefault();setDragActive(false);handlePdfSelected(e.dataTransfer.files[0])}}>
             <input type="file" ref={fileInputRef} aria-label="Research paper PDF" accept="application/pdf,.pdf" className="hidden"
               onChange={e=>{handlePdfSelected(e.target.files?.[0]);e.target.value=''}}/>
-            {pdfFile?<div className="chosen-file">
-              <FileCheck2 size={32}/><strong>{pdfFile.name}</strong>
-              <span>{Math.ceil(pdfFile.size/1024).toLocaleString()} KiB · PDF selected</span>
-              <button className="text-link" onClick={()=>{setPdfFile(null);fileError('')}}>Remove File</button>
+            {pdfFile?<div className="paper-ready">
+              <div className="paper-selection">
+                <div className="pdf-sheet" aria-hidden="true"><b>PDF</b></div>
+                <div className="min-w-0">
+                  <div className="selection-state" role="status">{busy?<LoaderCircle size={14} className="animate-spin"/>:<CheckCircle2 size={14}/>}{busy||'PDF selected'}</div>
+                  <strong>{pdfFile.name}</strong>
+                  <div className="selection-actions">
+                    {pdfFile.size>=1048576?(pdfFile.size/1048576).toFixed(1)+' MiB':Math.ceil(pdfFile.size/1024).toLocaleString()+' KiB'}
+                    <button disabled={!!busy} className="text-link" onClick={()=>fileInputRef.current?.click()}><RefreshCw size={12}/>Replace PDF</button>
+                  </div>
+                </div>
+                <button disabled={!!busy} className="icon-btn" aria-label="Remove File" title="Remove File" onClick={()=>{setPdfFile(null);fileError('')}}><X size={17}/></button>
+              </div>
+              {datasetFile&&<p className="muted">Dataset · {datasetFile.name}</p>}
+              <dl className="selection-limits" aria-label="Run limits">
+                <div><dt>Time limit</dt><dd>{budgetSeconds/60} min</dd></div>
+                <div><dt>Tokens</dt><dd>{clamp(maxTokens,1000,limits.tokens).toLocaleString()}</dd></div>
+                <div><dt>Repairs</dt><dd>{clamp(maxRepairs,0,limits.repairs)}</dd></div>
+                <div><dt>Experiments</dt><dd>{clamp(maxExperiments,0,limits.experiments)}</dd></div>
+              </dl>
             </div>:<button className="browse" type="button" onClick={()=>fileInputRef.current?.click()}>
               <span className="file-art"><FileUp size={28} strokeWidth={1.7}/></span>
               <strong>{dragActive?'Release to upload':'Drop your research paper here'}</strong>
@@ -80,6 +98,7 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
             </button>}
           </div>
           {validation&&<p role="alert" className="notice">{validation}</p>}
+          {publicLab&&<p className="text-xs text-slate-600 mt-3">Public lab · 2 starts or resumes per browser and IP each day, subject to shared capacity. Resets at 00:00 UTC. Use public papers only. Gemini processes paper content.</p>}
           <div className="row upload-actions">
             <button type="button" aria-expanded={advancedOpen} className="advanced-toggle" onClick={()=>setAdvancedOpen(!advancedOpen)}>
               <SlidersHorizontal size={16}/>Advanced Settings<ChevronDown size={14}/>
@@ -90,7 +109,7 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
           </div>
           {(error||blocked)&&<div role={error?'alert':'status'} className={error?'notice':'run-hint'}><Info size={15}/>{error||blocked}</div>}
           {advancedOpen && (
-            <div className="advanced pt-4 space-y-4">
+            <fieldset disabled={!!busy} className="advanced min-w-0 pt-4 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="flex flex-col gap-1">
                   <label className="text-[11.5px] font-medium text-[#57534E]" htmlFor="rf-dataset-btn">
@@ -147,9 +166,9 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                {([['rf-max-tokens','Token budget (1,000 to 2,000,000)',maxTokens,setMaxTokens,1000,2000000,1000],
-                   ['rf-max-repairs','Repair attempts (0 to 10)',maxRepairs,setMaxRepairs,0,10,1],
-                   ['rf-max-experiments','Experiments (0 to 20)',maxExperiments,setMaxExperiments,0,20,1]] as const).map(([id,label,value,set,lo,hi,step])=>
+                {([['rf-max-tokens','Token budget (1,000 to '+limits.tokens.toLocaleString('en-US')+')',maxTokens,setMaxTokens,1000,limits.tokens,1000],
+                   ['rf-max-repairs','Repair attempts (0 to '+limits.repairs+')',maxRepairs,setMaxRepairs,0,limits.repairs,1],
+                   ['rf-max-experiments','Experiments (0 to '+limits.experiments+')',maxExperiments,setMaxExperiments,0,limits.experiments,1]] as const).map(([id,label,value,set,lo,hi,step])=>
                   <div className="flex flex-col gap-1" key={id}>
                     <label className="text-[11.5px] font-medium text-[#57534E]" htmlFor={id}>{label}</label>
                     <input id={id} type="number" min={lo} max={hi} step={step} value={value}
@@ -158,7 +177,7 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
                   </div>)}
               </div>
               <p className="muted">The server enforces these limits and stops the run when one is reached. Tokens only matter when a Gemini backend is connected; the offline reference provider uses none.</p>
-            </div>
+            </fieldset>
           )}
         </section>
         {history}
@@ -173,8 +192,8 @@ export function Launchpad({blocked,busy,error,demoId,onLaunch,explore,history}:P
               <div className="example-art"><Preview kind={i}/></div>
               <div className="example-copy">
                 <strong>{['Focal Loss','Modified AdamW','Spectral RMSNorm'][i]||preset.paper.title}</strong>
-                <span>{['Object detection','Bias correction · Mutation test','Feature normalization'][i]}</span>
-                <b>Explore <ArrowRight size={14}/></b>
+                <span>{['Object detection','Bias correction','Feature normalization'][i]}</span>
+                <b>{demoId===preset.id?'Reopen example':'Explore in 3D'} <ArrowRight size={14}/></b>
               </div>
             </button>)}
         </div>

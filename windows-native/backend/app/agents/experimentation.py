@@ -15,6 +15,7 @@ from .context import view_for_experiments
 class ExperimentationAgent:
     def __init__(self, llm: LLMClient):
         self.llm = llm
+        self.paper_note = ""
         # Exact sandbox libraries; the executor replaces this with what the sandbox image reports. Historical Gemini run
         # e884f8439f55 wrote a torch experiment for a torch-free image, and the crash repair (which did not know the
         # library list) kept torch, so the experiment never ran.
@@ -22,7 +23,7 @@ class ExperimentationAgent:
 
     def design(self, u: dict, assumptions: list[Assumption], has_dataset: bool) -> ExperimentPlan:
         plan = self.llm.structured("design_experiments", ExperimentPlanLLM, load_prompt("experiments"),
-                                   self.sandbox_note + "\n\nDesign pre-registered experiments:\n"
+                                   self.sandbox_note + self.paper_note + "\n\nDesign pre-registered experiments:\n"
                                    + view_for_experiments(u, [a.model_dump() for a in assumptions], has_dataset),
                                    context={"algorithm_id": u.get("algorithm_id"), "understanding": u})
         specs, seen = [], set()
@@ -37,7 +38,7 @@ class ExperimentationAgent:
         """One bounded attempt to repair a crashed experiment script. Returns (new content or None, root cause)."""
         from ..schemas.agent_io import CodeBundle
         contract = load_prompt("experiments")
-        prompt = (f"{self.sandbox_note}\n\nScript contract:\n{contract[contract.find('EXACT SCRIPT CONTRACT'):]}\n\nExperiment: {spec.id} kind={spec.kind} "
+        prompt = (f"{self.sandbox_note}{self.paper_note}\n\nScript contract:\n{contract[contract.find('EXACT SCRIPT CONTRACT'):]}\n\nExperiment: {spec.id} kind={spec.kind} "
                   f"varied={spec.varied} controlled={spec.controlled} primary_metric={spec.primary_metric}\n"
                   f"Crash log:\n{log[-2500:]}\n\n--- {path} ---\n{script}")
         res = self.llm.structured("repair_experiment", CodeBundle, load_prompt("fix_experiment"), prompt, context={"log": log})

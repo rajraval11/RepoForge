@@ -80,18 +80,10 @@ await step('open app and show backend connectivity', async () => {
   await shot('01-projects')
 })
 
-await step('connection settings: test, reject non-local URL', async () => {
-  await page.getByRole('button', {name: /Connection/}).first().click()
-  const dlg = page.getByRole('dialog', {name: 'Connection settings'})
-  must(!await dlg.locator('input').isVisible(), 'server address should be hidden by default')
-  must(await dlg.getByRole('link').count() === 0, 'unexpected developer links in settings')
-  await dlg.getByRole('button', {name: 'Test connection'}).click()
-  await dlg.getByRole('status').filter({hasText: /Ready · offline/}).waitFor()
-  await dlg.getByText('Change server').click()
-  await dlg.locator('input').fill('http://evil.example.com/api/v1')
-  await dlg.getByRole('button', {name: 'Apply'}).click()
-  await dlg.getByRole('status').filter({hasText: /local URL/}).waitFor()
-  await dlg.getByRole('button', {name: 'Close'}).click()
+await step('automatic connection without server settings', async () => {
+  must(await page.getByRole('button', {name:/Connection settings|Change server/i}).count() === 0, 'server settings visible')
+  must(!/localhost|127[.]0[.]0[.]1|local server address/i.test(await page.locator('body').innerText()), 'developer address visible')
+  must(await page.getByRole('button', {name:/Advanced Settings/}).isVisible(), 'run settings missing')
 })
 
 await step('upload PDF, set objective and budget, start run', async () => {
@@ -99,6 +91,8 @@ await step('upload PDF, set objective and budget, start run', async () => {
   await page.getByRole('button', {name: /Advanced Settings/}).click()
   await page.locator('#rf-paper-notes').fill('Verify the update rule and bias correction.')
   await page.locator('#rf-budget-select').selectOption('300')
+  await page.getByLabel('Run limits').getByText('5 min', {exact:true}).waitFor()
+  await page.getByRole('button', {name:'Replace PDF'}).waitFor()
   await shot('02-ready-to-start')
   await page.getByRole('button', {name: /Start Run/}).click()
   await page.getByText(/^Paper & Code$/).first().waitFor({timeout: 30000})
@@ -130,6 +124,14 @@ await step('paper & code: extraction, claims, generated source, versions', async
   const code = await page.locator('div.code').first().textContent()
   must(/def |import /.test(code), 'generated source not displayed')
   must(await page.locator('select[aria-label="Version"]').isVisible(), 'version selector missing')
+  await page.getByRole('button', {name:'Copy file'}).waitFor()
+  const evidence = page.getByRole('group', {name:'Paper evidence'})
+  await evidence.getByRole('button', {name:/Equations/}).click()
+  await page.getByRole('heading', {name:/Equations ·/}).waitFor()
+  await evidence.getByRole('button', {name:/Claims/}).click()
+  await page.locator('article.claim').first().getByRole('button', {name:/Page /}).click()
+  await page.getByRole('combobox', {name:'Extracted text'}).waitFor()
+  await evidence.getByRole('button', {name:/Claims/}).click()
   await shot('05-paper-code')
 })
 
@@ -286,14 +288,12 @@ await step('a very long file name does not break the page', async () => {
 await step('network loss and an unreachable backend are reported, then recover', async () => {
   expectFailures = true
   try {
-    await page.getByRole('button', {name: /Connection/}).first().click()
-    const dlg = page.getByRole('dialog', {name: 'Connection settings'})
-    await dlg.getByText('Change server').click()
-    await dlg.locator('input').fill('http://localhost:9/api/v1')
-    await dlg.getByRole('button', {name: 'Test connection'}).click()
-    await dlg.getByRole('status').filter({hasText: /./}).waitFor()
-    must(!/Ready/.test(await dlg.getByRole('status').textContent()), 'unreachable backend reported as ready')
-    await dlg.getByRole('button', {name: 'Close'}).click()
+    await page.route('**/api/v1/health', route => route.abort(), {times:1})
+    await page.reload()
+    await page.getByText('Disconnected', {exact:true}).waitFor()
+    must(await page.getByRole('button', {name:/Start Run/}).isDisabled(), 'unavailable backend enabled launch')
+    await page.getByRole('button', {name:'Retry',exact:true}).click()
+    await page.getByText('Docker ready', {exact:true}).waitFor()
     await page.goto(`${URL_}#/workbench/${runId}`)
     await page.reload()
     await page.getByText(/Scientific claims · [1-9]/).waitFor({timeout: 30000})

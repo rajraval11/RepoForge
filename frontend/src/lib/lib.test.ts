@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {diffLines,tokenize} from './code.ts'
+import {phaseStates,outcomes} from './runSummary.ts'
+import type {Evidence} from '../services/backendClient.ts'
 import {toneOf} from './status.ts'
 import {parseRoute,routeOf} from './route.ts'
 
@@ -55,4 +57,20 @@ test('oversized diffs degrade safely instead of freezing the page', () => {
   const rows = diffLines(big, big + '\nextra', 1500)
   assert.equal(rows.filter(r => r.kind === 'del').length, 3000)
   assert.equal(rows.filter(r => r.kind === 'add').length, 3001)
+})
+
+test('run tracker respects repair loops, optional phases and stopped runs',()=>{
+  const events=['extracting','testing','debugging','verifying'].map(stage=>({stage}))
+  const states=phaseStates({stage:'debugging',status:'running'},events)
+  assert.deepEqual(states.filter(p=>p.state==='current').map(p=>p.label),['Test & repair'])
+  assert.equal(states.find(p=>p.label==='Experiment')?.state,'pending')
+  assert.equal(states[0].state,'visited')
+  assert.ok(phaseStates({stage:'testing',status:'failed'},events).every(p=>p.state!=='current'))
+})
+
+test('run totals distinguish no tests executed, partial claims and skipped experiments',()=>{
+  const data={claims:[{verdict:'supported'},{verdict:'partially_supported'}],
+    tests:[{status:'skipped'},{status:'error'}],experiments:[{status:'skipped'}]} as Evidence
+  assert.deepEqual(outcomes(data),{supported:1,passed:0,executed:0,skipped:1,errors:1,completed:0})
+  assert.equal(outcomes({...data,tests:[{status:'failed'},{status:'passed'}] as Evidence['tests']}).executed,2)
 })

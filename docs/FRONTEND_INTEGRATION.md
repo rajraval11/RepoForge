@@ -14,7 +14,11 @@
 > - **Logs:** new `log` events "Sandbox libraries given to the verification agent …" and "Pre-freeze test correction (…)". Render them as ordinary timeline entries.
 > - **`environment.json`:** in the ZIP, it is now written at test generation (when the sandbox probe succeeds), so it is usually present even when a run stops before experiments.
 
-No frontend implementation or launch manifest was present in the supplied workspace. These instructions describe the existing backend contract. The browser origin `http://localhost:5173` passed CORS preflight. Use `http://localhost:8000/api/v1` as the API base. A browser opened at `127.0.0.1:5173` has a different origin. Add it to `CORS_ORIGINS` only when needed. Never put a Gemini credential into browser configuration.
+The development server connects automatically to `http://localhost:8000/api/v1`. Never put a Gemini credential into browser configuration.
+
+## Production routing
+
+Serve the built frontend from the website root. Forward `/api/v1/*` to FastAPI on the same public origin, preserving the full request path. Handle API requests before any SPA fallback. Allow uploads, HTML and ZIP responses, and unbuffered SSE streaming. Production ignores saved development server addresses. Verify that `/api/v1/health` returns JSON through the deployed domain. Protect the service and isolate user data before allowing public access.
 
 ## Client sequence
 
@@ -102,4 +106,4 @@ A browser test with the actual frontend is still unverified, because no frontend
 Invoke-RestMethod http://localhost:8000/api/v1/health
 ```
 
-In the frontend set `VITE_API_BASE_URL=http://localhost:8000/api/v1` and open the app at `http://localhost:5173`, not `127.0.0.1:5173`, so the origin matches CORS. Keep the backend window open. Ctrl+C stops it.
+Open the app at `http://localhost:5173` so the origin matches CORS. Keep the backend window open. Ctrl+C stops it.

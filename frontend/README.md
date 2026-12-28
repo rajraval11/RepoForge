@@ -31,7 +31,8 @@ Start these in **two separate PowerShell windows** from the project root. You ca
 The frontend launcher runs `npm.cmd run dev` in this folder. Open [Projects](http://localhost:5173) and check the provider and Docker status. Use Ctrl+C in each terminal to stop the services.
 
 - [Health](http://localhost:8000/api/v1/health) should show `orchestration_available` and `sandbox.available` as true before starting work. [FastAPI docs](http://localhost:8000/docs) lists the routes.
-- In **Connection**, test `http://localhost:8000/api/v1` or `http://127.0.0.1:8000/api/v1`. The API base can also be entered without the version suffix. It must be a loopback URL. Keep the UI on port 5173 for CORS.
+- Local development connects to FastAPI on port 8000 automatically. Keep the UI on port 5173 for CORS.
+- Production builds use `/api/v1` on the same domain as the website. Route that path and its subpaths to FastAPI, preserving the prefix and streaming events without buffering. A static-only host needs a reverse proxy for the API. Visitors never configure a server.
 - The native launcher defaults to a scripted offline provider. It supports a limited set of reference examples. For this workflow use `windows-native/backend/benchmarks/papers/adam.pdf`. The held-out LayerNorm paper can intentionally return partial offline.
 - Keep `GEMINI_API_KEY` and `GEMINI_MODEL` on the backend only. No frontend environment file is needed. Never include a key in a ZIP, URL or browser setting. The app asks before starting a Gemini run. Only use a confirmed free-tier backend if choosing that mode.
 - Docker is required for execution. If it is unavailable, **Start Run** and **Resume** are disabled. Existing projects and local examples can still be viewed.

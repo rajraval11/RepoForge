@@ -8,7 +8,21 @@ const paper=new File(['%PDF-1.4'],'Example.pdf')
 const objective='Test a claim'
 const health:Health={llm_provider:'offline',orchestration_available:true,gemini_configured:false,sandbox:{available:true}}
 
-test('only accepts local FastAPI roots or versioned API paths',()=>{
+test('production requests, downloads and evidence links stay on the website origin',async t=>{
+ const deployed=apiClient('/api/v1')
+ const seen:string[]=[]
+ t.mock.method(globalThis,'fetch',async(url:string)=>{
+   seen.push(url)
+   return url.endsWith('/download')?new Response('PK',{headers:{'content-type':'application/zip'}}):Response.json(health)
+ })
+ await deployed.health()
+ await deployed.download('r')
+ assert.deepEqual(seen,['/api/v1/health','/api/v1/runs/r/download'])
+ assert.equal(deployed.paperUrl('p'),'/api/v1/projects/p/paper?format=pdf')
+ assert.equal(deployed.reportUrl('r'),'/api/v1/runs/r/report?format=html')
+ for(const path of ['//evil.test/api/v1','/api/v1?redirect=x','/api/v1/../other'])assert.throws(()=>apiClient(path))
+})
+test('absolute development URLs only accept local FastAPI roots or versioned API paths',()=>{
  assert.equal(normalizeUrl(api.base+'/'),api.base)
  assert.equal(normalizeUrl('http://127.0.0.1:8000/'),'http://127.0.0.1:8000/api/v1')
  for(const url of ['https://example.org','http://localhost:8000/docs','file:///x','http://localhost@evil.test','http://localhost/?key=123'])assert.throws(()=>normalizeUrl(url))

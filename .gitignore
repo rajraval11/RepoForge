@@ -16,6 +16,8 @@ __pycache__/
 *.db-shm
 *.zip
 *.log
+**/.vercel/
+/deploy/vercel/.stage/
 
 # Keep local recovery material out of Git if restored here.
 /backend/benchmarks/results/storage_*/

@@ -32,18 +32,19 @@ export function passRate(tests:{status:string}[]){
  return ran.length?ran.filter(t=>t.status==='passed').length/ran.length:null
 }
 export function readiness(h:Health|null){
- if(!h)return 'Connect to the local backend to start a run.'
- if(h.archive_preview)return 'Read-only archive. Start the native backend for new runs.'
- if(!h.orchestration_available)return 'Workflow unavailable. Check checkpoint storage.'
- if(!h.sandbox.available)return 'Docker sandbox unavailable. Check Docker Desktop and the sandbox image.'
- if(h.llm_provider==='gemini'&&!h.gemini_configured)return 'Gemini is not configured on the backend.'
+ if(!h)return 'Service unavailable. Retry the connection to start a run.'
+ if(h.archive_preview)return 'Read-only archive. You can browse saved runs.'
+ if(!h.orchestration_available)return 'New runs are temporarily unavailable.'
+ if(!h.sandbox.available)return 'The execution sandbox is unavailable. Try again later.'
+ if(h.llm_provider==='gemini'&&!h.gemini_configured)return 'Gemini is unavailable. Please contact the project owner.'
  return ''
 }
 export function normalizeUrl(raw:string){
+ if(raw==='/api/v1')return raw
  const u=new URL(raw.trim())
  if(!['http:','https:'].includes(u.protocol)||!['localhost','127.0.0.1','[::1]'].includes(u.hostname)
    ||u.username||u.password||u.search||u.hash||!['','/api/v1'].includes(u.pathname.replace(/\/+$/,'')))
-   throw Error('Enter a local URL such as http://localhost:8000/api/v1')
+   throw Error('Invalid development API address')
  return u.origin+'/api/v1'
 }
 async function check(res:Response){

@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {RotateCcw, Move3d} from 'lucide-react'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type {
   CameraPreset,
-  TwinEvaluationSample,
   TwinTelemetryConfig,
   TwinViewMode,
 } from '../types/contracts';
@@ -12,7 +12,6 @@ import {
   TWIN_GRID_SIZE,
   buildTrajectories,
   evaluateSurfaceHeight,
-  formatSci,
   type TwinParams,
 } from '../math/twins';
 
@@ -20,24 +19,16 @@ interface AlgorithmicTwin3DProps {
   config: TwinTelemetryConfig;
   params: TwinParams;
   step: number;
-  sample: TwinEvaluationSample;
   viewMode: TwinViewMode;
-  onViewModeChange: (mode: TwinViewMode) => void;
   showOracle: boolean;
-  onToggleOracle: (v: boolean) => void;
   showV2: boolean;
-  onToggleV2: (v: boolean) => void;
   showV1: boolean;
-  onToggleV1: (v: boolean) => void;
-  showBaseline: boolean;
-  onToggleBaseline: (v: boolean) => void;
   onSelectV1Fault: () => void;
   onSelectV2Curve: () => void;
 }
 
 const _projVec = new THREE.Vector3();
-const _targetPos = new THREE.Vector3();
-const _targetLook = new THREE.Vector3();
+
 
 function worldX(u: number): number {
   return (u - 0.5) * 4.4;
@@ -68,29 +59,19 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
   config,
   params,
   step,
-  sample,
   viewMode,
-  onViewModeChange,
   showOracle,
-  onToggleOracle,
   showV2,
-  onToggleV2,
   showV1,
-  onToggleV1,
-  showBaseline,
-  onToggleBaseline,
   onSelectV1Fault,
   onSelectV2Curve,
 }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('orbit');
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset|null>('orbit');
 
   // Projected label DOM refs so camera updates never trigger 60Hz React state updates
-  const oracleLabelRef = useRef<HTMLDivElement | null>(null);
-  const faultLabelRef = useRef<HTMLDivElement | null>(null);
-  const v2LabelRef = useRef<HTMLDivElement | null>(null);
-  const tooltipCardRef = useRef<HTMLDivElement | null>(null);
+  const faultLabelRef = useRef<HTMLButtonElement | null>(null);
+  const v2LabelRef = useRef<HTMLButtonElement | null>(null);
   const axisXLabelRef = useRef<HTMLDivElement | null>(null);
   const axisYLabelRef = useRef<HTMLDivElement | null>(null);
   const axisZLabelRef = useRef<HTMLDivElement | null>(null);
@@ -100,12 +81,10 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
     config,
     params,
     step,
-    sample,
     viewMode,
     showOracle,
     showV2,
     showV1,
-    showBaseline,
     onSelectV1Fault,
     onSelectV2Curve,
   });
@@ -113,12 +92,10 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
     config,
     params,
     step,
-    sample,
     viewMode,
     showOracle,
     showV2,
     showV1,
-    showBaseline,
     onSelectV1Fault,
     onSelectV2Curve,
   };
@@ -126,6 +103,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
   // Imperative handles exposed from mount effect
   const sceneApiRef = useRef<{
     rebuildData: () => void;
+    moveMarker: (step:number) => void;
     applyCameraPreset: (preset: CameraPreset) => void;
     requestRender: () => void;
   } | null>(null);
@@ -139,7 +117,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
     const height = Math.max(280, mount.clientHeight || 400);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#151719');
+    scene.background = new THREE.Color('#0d1932');
 
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 80);
     camera.position.set(5.25, 3.35, 6.65);
@@ -162,7 +140,10 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
     renderer.domElement.setAttribute('data-testid', 'twin-webgl-canvas');
 
     const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const room = new RoomEnvironment();
+    const environment = pmrem.fromScene(room, 0.04);
+    scene.environment = environment.texture;
+    room.dispose();
     pmrem.dispose();
 
     // Studio warm/cool contrast lighting
@@ -175,6 +156,8 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
     rimLight.position.set(-5, 4, -5);
     scene.add(rimLight);
 
+    const _targetPos = new THREE.Vector3();
+    const _targetLook = new THREE.Vector3();
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
@@ -190,12 +173,12 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
 
     const baseFloorY = -1.1;
     const gridSize = 4.4;
-    const floorGrid = new THREE.GridHelper(gridSize, 10, 0x3b4046, 0x262a2e);
+    const floorGrid = new THREE.GridHelper(gridSize, 10, 0x395680, 0x263959);
     floorGrid.position.set(0, baseFloorY, 0);
     gridGroup.add(floorGrid);
 
     // Back walls gridlines (Z = -2.2 and X = -2.2)
-    const wallLineMat = new THREE.LineBasicMaterial({ color: 0x2c3136, transparent: true, opacity: 0.72 });
+    const wallLineMat = new THREE.LineBasicMaterial({ color: 0x22375a, transparent: true, opacity: 0.72 });
     const framePts: number[] = [];
     const maxY = 1.95;
     for (let i = 0; i <= 6; i++) {
@@ -215,7 +198,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
     gridGroup.add(new THREE.LineSegments(wallGeo, wallLineMat));
 
     // Crisp outer axis edges
-    const axisMat = new THREE.LineBasicMaterial({ color: 0x78716c });
+    const axisMat = new THREE.LineBasicMaterial({ color: 0x5678a8 });
     const axisPts = [
       -2.2, baseFloorY, 2.2, 2.2, baseFloorY, 2.2, // X edge (front)
       2.2, baseFloorY, -2.2, 2.2, baseFloorY, 2.2, // Y/Z edge (right)
@@ -230,15 +213,13 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
     const surfaceGroup = new THREE.Group();
     const v2Group = new THREE.Group();
     const v1Group = new THREE.Group();
-    const baselineGroup = new THREE.Group();
     const phaseStemGroup = new THREE.Group();
-    scene.add(surfaceGroup, v2Group, v1Group, baselineGroup, phaseStemGroup);
+
+    scene.add(surfaceGroup, v2Group, v1Group, phaseStemGroup);
 
     // Interactive anchor positions for 2D overlay labels
     const anchors = {
-      oracle: new THREE.Vector3(1.15, 0.9, -1.05),
       fault: new THREE.Vector3(-1.5, 1.3, 0.0),
-      v2Marker: new THREE.Vector3(0, 0, 0),
       v2Text: new THREE.Vector3(-1.2, 0.1, 0.5),
       axisX: new THREE.Vector3(0.0, baseFloorY - 0.35, 2.65),
       axisY: new THREE.Vector3(2.68, baseFloorY - 0.32, 0.0),
@@ -260,6 +241,9 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
       }
     }
 
+    // Playback only moves the marker. Keep the surface, lines and GPU buffers
+    // intact until a view or a mathematical parameter changes.
+    let moveMarker: (step: number) => void = () => {};
     function rebuildData() {
       const state = propsRef.current;
       const { twinType } = state.config;
@@ -268,19 +252,18 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
       disposeGroup(surfaceGroup);
       disposeGroup(v2Group);
       disposeGroup(v1Group);
-      disposeGroup(baselineGroup);
       disposeGroup(phaseStemGroup);
       clickables.length = 0;
 
-      // 1. Theoretical Oracle Surface (Burnished Amber Gold)
+      // 1. Theoretical Oracle Surface (Blue to cyan)
       const segs = TWIN_GRID_SIZE;
       const positions: number[] = [];
       const colors: number[] = [];
       const indices: number[] = [];
       const gridLineVerts: number[] = [];
-      const lowColor = new THREE.Color('#473923');
-      const midColor = new THREE.Color('#B47B1E');
-      const highColor = new THREE.Color('#EAB949');
+      const lowColor = new THREE.Color('#132d89');
+      const midColor = new THREE.Color('#2768eb');
+      const highColor = new THREE.Color('#69f1ff');
       const tmpC = new THREE.Color();
 
       const hGrid: number[][] = [];
@@ -349,7 +332,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
           transparent: true,
           opacity: curView === 'phase' ? 0.28 : 0.62,
           roughness: 0.48,
-          metalness: 0.15,
+          metalness: 0.04,
           depthWrite: false,
         });
         const surfMesh = new THREE.Mesh(surfGeo, surfMat);
@@ -361,16 +344,12 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
       const wireGeo = new THREE.BufferGeometry();
       wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridLineVerts, 3));
       const wireMat = new THREE.LineBasicMaterial({
-        color: 0xe6ad36,
+        color: 0x67c7ff,
         transparent: true,
         opacity: curView === 'isoline' ? 0.85 : 0.55,
       });
       surfaceGroup.add(new THREE.LineSegments(wireGeo, wireMat));
       surfaceGroup.visible = state.showOracle;
-
-      // Update oracle label anchor near top crest of the surface
-      const crestH = evaluateSurfaceHeight(twinType, 0.22, 0.24, curParams);
-      anchors.oracle.set(worldX(0.68), worldY(Math.max(1.5, crestH * 0.82)) + 0.52, worldZ(0.22));
 
       // 2. Build Trajectories
       const traj = buildTrajectories(twinType, curParams);
@@ -378,17 +357,12 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
 
       const v2Vecs = traj.map((p) => new THREE.Vector3(worldX(p.u), worldY(p.yV2) + 0.04, worldZ(p.v)));
       const v1Vecs = traj.map((p) => new THREE.Vector3(worldX(p.u), worldY(p.yV1) + 0.05, worldZ(p.v)));
-      const baseVecs = traj.map((p) => new THREE.Vector3(worldX(p.u), worldY(p.yBaseline) + 0.05, worldZ(p.v)));
 
       // Emerald Example Twin (Repaired v2)
       const v2Curve = new THREE.CatmullRomCurve3(v2Vecs);
       const v2TubeGeo = new THREE.TubeGeometry(v2Curve, 80, 0.032, 8, false);
-      const v2TubeMat = new THREE.MeshStandardMaterial({
-        color: 0x22c55e,
-        emissive: 0x15803d,
-        emissiveIntensity: 0.75,
-        roughness: 0.3,
-        metalness: 0.1,
+      const v2TubeMat = new THREE.MeshBasicMaterial({
+        color: 0x39f5cb, toneMapped: false,
       });
       const v2Tube = new THREE.Mesh(v2TubeGeo, v2TubeMat);
       v2Tube.userData.role = 'v2';
@@ -399,8 +373,8 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
       const activePos = v2Vecs[safeStep];
       const markerGeo = new THREE.SphereGeometry(0.088, 16, 16);
       const markerMat = new THREE.MeshStandardMaterial({
-        color: 0x4ade80,
-        emissive: 0x22c55e,
+        color: 0x69ffdf,
+        emissive: 0x23e2b7,
         emissiveIntensity: 1.4,
         roughness: 0.2,
       });
@@ -413,7 +387,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
       // Subtle translucent halo ring around active marker
       const haloGeo = new THREE.RingGeometry(0.11, 0.16, 24);
       const haloMat = new THREE.MeshBasicMaterial({
-        color: 0x22c55e,
+        color: 0x23e2b7,
         transparent: true,
         opacity: 0.55,
         side: THREE.DoubleSide,
@@ -428,19 +402,33 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
         activePos,
         new THREE.Vector3(activePos.x, baseFloorY, activePos.z),
       ]);
-      const dropMat = new THREE.LineDashedMaterial({ color: 0x22c55e, dashSize: 0.08, gapSize: 0.06, opacity: 0.6, transparent: true });
+      const dropMat = new THREE.LineDashedMaterial({ color: 0x23e2b7, dashSize: 0.08, gapSize: 0.06, opacity: 0.6, transparent: true });
       const dropLine = new THREE.Line(dropGeo, dropMat);
       dropLine.computeLineDistances();
       v2Group.add(dropLine);
 
       v2Group.visible = state.showV2;
-      anchors.v2Marker.copy(activePos);
-      anchors.v2Text.copy(v2Vecs[Math.min(traj.length - 1, Math.max(8, Math.floor(safeStep * 0.55)))]);
+      moveMarker = (current) => {
+        const index = Math.max(0, Math.min(v2Vecs.length-1, Math.round(current)));
+        const point = v2Vecs[index];
+        marker.position.copy(point);
+        halo.position.copy(point);
+        const position = dropGeo.getAttribute('position');
+        position.setXYZ(0,point.x,point.y,point.z);
+        position.setXYZ(1,point.x,baseFloorY,point.z);
+        position.needsUpdate = true;
+        dropGeo.computeBoundingSphere();
+        const distances = dropGeo.getAttribute('lineDistance');
+        distances.setX(1,Math.abs(point.y-baseFloorY));
+        distances.needsUpdate = true;
+        anchors.v2Text.copy(v2Vecs[Math.max(8,Math.floor(index*.55))]);
+      };
+      moveMarker(safeStep);
 
       // Crimson v1 Buggy Ghost (dashed trajectory + NaN fracture marker)
       const v1LineGeo = new THREE.BufferGeometry().setFromPoints(v1Vecs);
       const v1LineMat = new THREE.LineDashedMaterial({
-        color: 0xef4444,
+        color: 0xff576b,
         dashSize: 0.13,
         gapSize: 0.08,
         linewidth: 2,
@@ -471,7 +459,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
         faultPos,
         new THREE.Vector3(faultPos.x, baseFloorY, faultPos.z),
       ]);
-      const spikeMat = new THREE.LineDashedMaterial({ color: 0xef4444, dashSize: 0.09, gapSize: 0.06, opacity: 0.5, transparent: true });
+      const spikeMat = new THREE.LineDashedMaterial({ color: 0xff576b, dashSize: 0.09, gapSize: 0.06, opacity: 0.5, transparent: true });
       const spike = new THREE.Line(spikeGeo, spikeMat);
       spike.computeLineDistances();
       v1Group.add(spike);
@@ -488,22 +476,8 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
       v1Group.visible = state.showV1;
       anchors.fault.copy(faultPos);
 
-      // Optional Single-Prompt Baseline Ghost (amber-rose dashed)
-      const baseGeo = new THREE.BufferGeometry().setFromPoints(baseVecs);
-      const baseMat = new THREE.LineDashedMaterial({
-        color: 0xf59e0b,
-        dashSize: 0.09,
-        gapSize: 0.09,
-        transparent: true,
-        opacity: 0.85,
-      });
-      const baseLine = new THREE.Line(baseGeo, baseMat);
-      baseLine.computeLineDistances();
-      baselineGroup.add(baseLine);
-      baselineGroup.visible = state.showBaseline;
-
       // Phase-space gradient vector stems
-      if (curView === 'phase') {
+      if (curView === 'phase' && state.showV2) {
         const stemPts: number[] = [];
         for (let i = 0; i < traj.length; i += 6) {
           const p = v2Vecs[i];
@@ -511,7 +485,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
         }
         const stemGeo = new THREE.BufferGeometry();
         stemGeo.setAttribute('position', new THREE.Float32BufferAttribute(stemPts, 3));
-        const stemMat = new THREE.LineBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.45 });
+        const stemMat = new THREE.LineBasicMaterial({ color: 0x23e2b7, transparent: true, opacity: 0.45 });
         phaseStemGroup.add(new THREE.LineSegments(stemGeo, stemMat));
       }
     }
@@ -523,7 +497,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
 
       const projectToEl = (
         worldPos: THREE.Vector3,
-        el: HTMLDivElement | null,
+        el: HTMLElement | null,
         offsetX = 0,
         offsetY = 0,
         minX = 12,
@@ -537,35 +511,19 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
           el.style.opacity = '0';
           return;
         }
-        const sx = Math.max(minX, Math.min(cw - maxRight, (_projVec.x * 0.5 + 0.5) * cw + offsetX));
+        const sx = Math.max(minX, Math.min(cw - Math.max(maxRight, el.offsetWidth + 6), (_projVec.x * 0.5 + 0.5) * cw + offsetX));
         const sy = Math.max(minY, Math.min(ch - maxBottom, (-_projVec.y * 0.5 + 0.5) * ch + offsetY));
         el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
         el.style.opacity = '1';
       };
 
-      if (oracleLabelRef.current) {
-        oracleLabelRef.current.style.display = state.showOracle ? 'block' : 'none';
-        projectToEl(anchors.oracle, oracleLabelRef.current, -18, -28, 220, 145, 22, 100);
-      }
       if (faultLabelRef.current) {
         faultLabelRef.current.style.display = state.showV1 ? 'block' : 'none';
-        // Keep fault callout clear below the top-left layer toggle overlay
-        projectToEl(anchors.fault, faultLabelRef.current, 14, -8, 12, 165, 114, 120);
+        projectToEl(anchors.fault, faultLabelRef.current, 13, -26, 8, 75, 8, 38);
       }
       if (v2LabelRef.current) {
         v2LabelRef.current.style.display = state.showV2 ? 'block' : 'none';
-        projectToEl(anchors.v2Text, v2LabelRef.current, -134, 14, 14, 175, 118, 60);
-      }
-      if (tooltipCardRef.current) {
-        tooltipCardRef.current.style.display = state.showV2 ? 'block' : 'none';
-        _projVec.copy(anchors.v2Marker).project(camera);
-        const rawX = (_projVec.x * 0.5 + 0.5) * cw + 18;
-        const rawY = (-_projVec.y * 0.5 + 0.5) * ch + 14;
-        const tw = tooltipCardRef.current.offsetWidth || 328;
-        const tx = Math.max(12, Math.min(cw - tw - 12, rawX));
-        const ty = Math.max(114, Math.min(ch - 78, rawY));
-        tooltipCardRef.current.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
-        tooltipCardRef.current.style.opacity = '1';
+        projectToEl(anchors.v2Text, v2LabelRef.current, -78, 17, 10, 91, 48, 36);
       }
       projectToEl(anchors.axisX, axisXLabelRef.current, -60, 0, 16, 130, 20, 20);
       projectToEl(anchors.axisY, axisYLabelRef.current, -58, -2, 16, 160, 20, 20);
@@ -654,6 +612,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
     }
 
     controls.addEventListener('start', () => {
+      setCameraPreset(null);
       transitioning = false;
     });
     controls.addEventListener('change', () => {
@@ -662,6 +621,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
 
     // Click raycasting on fault node vs emerald curve
     const raycaster = new THREE.Raycaster();
+    raycaster.params.Line.threshold = 0.06;
     const pointer = new THREE.Vector2();
     let downX = 0;
     let downY = 0;
@@ -676,7 +636,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(clickables, false);
+      const hits = raycaster.intersectObjects(clickables.filter(o=>o.parent?.visible), false);
       if (hits.length > 0) {
         const role = hits[0].object.userData.role;
         if (role === 'v1') propsRef.current.onSelectV1Fault();
@@ -688,11 +648,12 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
 
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const w = Math.max(280, entry.contentRect.width);
+        const w = Math.max(1, entry.contentRect.width);
         const h = Math.max(260, entry.contentRect.height);
         camera.aspect = w / h;
+        camera.fov = Math.max(40, 2 * Math.atan(0.42 / camera.aspect) * 180 / Math.PI);
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
+        renderer.setSize(w, h, false);
         requestRender();
       }
     });
@@ -704,6 +665,7 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
         requestRender();
       },
       applyCameraPreset,
+      moveMarker: current => {moveMarker(current); requestRender()},
       requestRender,
     };
 
@@ -723,9 +685,9 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
       disposeGroup(surfaceGroup);
       disposeGroup(v2Group);
       disposeGroup(v1Group);
-      disposeGroup(baselineGroup);
       disposeGroup(phaseStemGroup);
       disposeGroup(gridGroup);
+      environment.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === mount) {
         mount.removeChild(renderer.domElement);
@@ -734,172 +696,34 @@ export const AlgorithmicTwin3D: React.FC<AlgorithmicTwin3DProps> = ({
     };
   }, []);
 
-  // Re-sync 3D geometry when mathematical parameters, step, toggles, or run change
+  useEffect(() => { sceneApiRef.current?.moveMarker(step) },[step]);
+
   useEffect(() => {
     sceneApiRef.current?.rebuildData();
-  }, [config.twinType, config.manifoldTitle, params.p1, params.p2, step, viewMode, showOracle, showV2, showV1, showBaseline]);
+  }, [config.twinType, config.manifoldTitle, params.p1, params.p2, viewMode, showOracle, showV2, showV1]);
 
   const handlePresetClick = (preset: CameraPreset) => {
-    setCameraPreset(preset);
+    setCameraPreset(preset==='reset'?'orbit':preset);
     sceneApiRef.current?.applyCameraPreset(preset);
   };
 
-  return (
-    <div
-      ref={containerRef}
-      className="relative flex flex-col bg-[#151719] rounded-[3px] border border-[#2C3136] overflow-hidden select-none"
-      data-testid="digital-twin-viewport"
-      data-twin-type={config.twinType}
-      data-step={step}
-    >
-      {/* Top Control Strip inside dark viewport */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[#2C3136] bg-[#1B1E21] z-20">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[11px] font-medium text-[#A8A29E] mr-1">View:</span>
-          {(
-            [
-              { id: 'surface', label: '3D Surface Mesh' },
-              { id: 'isoline', label: 'Isoline' },
-              { id: 'phase', label: 'Phase Space' },
-            ] as const
-          ).map((mode) => (
-            <button
-              key={mode.id}
-              type="button"
-              onClick={() => onViewModeChange(mode.id)}
-              className={`px-2.5 py-1 text-[11px] font-medium rounded-[3px] border transition-colors whitespace-nowrap shrink-0 ${
-                viewMode === mode.id
-                  ? 'bg-[#2E3339] text-[#F6F4EF] border-[#525860]'
-                  : 'bg-transparent text-[#A8A29E] border-transparent hover:text-[#F6F4EF] hover:bg-[#23272B]'
-              }`}
-            >
-              {mode.label}
-            </button>
-          ))}
-        </div>
 
-        <div className="flex items-center gap-1">
-          <span className="text-[11px] font-medium text-[#A8A29E] mr-1">Camera:</span>
-          {(
-            [
-              { id: 'orbit', label: 'Orbit' },
-              { id: 'top', label: 'Top' },
-              { id: 'cross-section', label: 'Cross-Section' },
-              { id: 'reset', label: 'Reset View' },
-            ] as const
-          ).map((cam) => (
-            <button
-              key={cam.id}
-              type="button"
-              onClick={() => handlePresetClick(cam.id)}
-              className={`px-2 py-1 text-[11px] font-medium rounded-[3px] border transition-colors whitespace-nowrap shrink-0 ${
-                cameraPreset === cam.id && cam.id !== 'reset'
-                  ? 'bg-[#2E3339] text-[#F6F4EF] border-[#525860]'
-                  : 'bg-transparent text-[#A8A29E] border-[#2C3136] hover:text-[#F6F4EF] hover:bg-[#23272B]'
-              }`}
-            >
-              {cam.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Main WebGL Stage */}
-      <div className="relative h-[340px] sm:h-[360px] w-full bg-[#151719] overflow-hidden cursor-grab active:cursor-grabbing">
-        <div ref={canvasMountRef} className="absolute inset-0 w-full h-full" />
-
-        {/* Floating Layer Visibility Toggles (top-left, solid rgba bg - NO backdrop-filter over WebGL) */}
-        <div className="absolute top-2.5 left-2.5 z-10 flex flex-col gap-1 rounded-[3px] bg-[#151719]/92 border border-[#2C3136] px-2 py-1.5 text-[10.5px] text-[#E7E5E4]">
-          <label className="flex items-center gap-1.5 cursor-pointer hover:text-white whitespace-nowrap">
-            <input
-              type="checkbox"
-              checked={showOracle}
-              onChange={(e) => onToggleOracle(e.target.checked)}
-              className="accent-[#D99B26] w-3 h-3 rounded-[2px]"
-            />
-            <span>Show Paper Theoretical Oracle (Gold)</span>
-          </label>
-          <label className="flex items-center gap-1.5 cursor-pointer hover:text-white whitespace-nowrap">
-            <input
-              type="checkbox"
-              checked={showV2}
-              onChange={(e) => onToggleV2(e.target.checked)}
-              className="accent-[#22C55E] w-3 h-3 rounded-[2px]"
-            />
-            <span>Show Example Twin (Green)</span>
-          </label>
-          <label className="flex items-center gap-1.5 cursor-pointer hover:text-white whitespace-nowrap">
-            <input
-              type="checkbox"
-              checked={showV1}
-              onChange={(e) => onToggleV1(e.target.checked)}
-              className="accent-[#EF4444] w-3 h-3 rounded-[2px]"
-            />
-            <span>Show v1 Buggy Ghost (Red)</span>
-          </label>
-        </div>
-
-        {/* 2D-Projected Floating 3D Landmark Labels */}
-        <div
-          ref={oracleLabelRef}
-          className="pointer-events-none absolute top-0 left-0 z-10 text-[11px] leading-tight font-medium text-[#EAB949] whitespace-pre-line drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
-        >
-          {config.oracleLabel}
-        </div>
-
-        <button
-          type="button"
-          onClick={onSelectV1Fault}
-          ref={faultLabelRef as unknown as React.RefObject<HTMLButtonElement>}
-          title="Click to inspect Attempt v1 fault line in Code Alignment Trace"
-          className="absolute top-0 left-0 z-10 text-left text-[11px] leading-tight font-medium text-[#F87171] hover:text-[#FCA5A5] whitespace-pre-line drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] cursor-pointer transition-colors"
-        >
-          {config.faultLabel}
-        </button>
-
-        <button
-          type="button"
-          onClick={onSelectV2Curve}
-          ref={v2LabelRef as unknown as React.RefObject<HTMLButtonElement>}
-          title="Click to inspect Attempt v2 repaired line in Code Alignment Trace"
-          className="absolute top-0 left-0 z-10 text-left text-[11px] leading-tight font-medium text-[#4ADE80] hover:text-[#86EFAC] whitespace-pre-line drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] cursor-pointer transition-colors"
-        >
-          {config.v2Label}
-        </button>
-
-        {/* Axis labels projected to edges */}
-        <div
-          ref={axisXLabelRef}
-          className="pointer-events-none absolute top-0 left-0 z-0 text-[10px] font-medium text-[#D6D3D1] tracking-tight"
-        >
-          {config.xLabel}
-        </div>
-        <div
-          ref={axisYLabelRef}
-          className="pointer-events-none absolute top-0 left-0 z-0 text-[10px] font-medium text-[#D6D3D1] tracking-tight"
-        >
-          {config.yLabel}
-        </div>
-        <div
-          ref={axisZLabelRef}
-          className="pointer-events-none absolute top-0 left-0 z-0 text-[10px] font-medium text-[#D6D3D1] tracking-tight whitespace-nowrap"
-        >
-          {config.zLabel}
-        </div>
-
-        {/* Floating Live Telemetry Card anchored near active marker */}
-        <div
-          ref={tooltipCardRef}
-          className="pointer-events-none absolute top-0 left-0 z-10 w-fit max-w-[calc(100%-24px)] rounded-[3px] bg-[#151719]/94 border border-[#3B4046] px-2.5 py-1.5 font-mono text-[9.5px] leading-[1.45] text-[#E7E5E4] shadow-lg"
-        >
-          <div className="font-semibold text-[#FFFFFF] tabular-nums sm:whitespace-nowrap">{sample.activeReadoutPrimary}</div>
-          <div className="text-[#D6D3D1] tabular-nums sm:whitespace-nowrap">{sample.activeReadoutSecondary}</div>
-          <div className="mt-0.5 text-[#4ADE80] tabular-nums sm:whitespace-nowrap">
-            Mathematical Divergence: {formatSci(sample.divergence)}{' '}
-            <span>{sample.withinTolerance ? '(Within Tolerance ✓)' : '(Check Bound)'}</span>
-          </div>
-        </div>
+  return <div className="demo-view" data-testid="digital-twin-viewport" data-twin-type={config.twinType} data-step={step}>
+    <div className="demo-camera">
+      <span><Move3d size={15}/> Drag to rotate</span>
+      <div>
+        {([['orbit','Orbit'],['top','Top'],['cross-section','Side']] as const).map(([id,label])=>
+          <button key={id} aria-pressed={cameraPreset===id} onClick={()=>handlePresetClick(id)}>{label}</button>)}
+        <button title="Reset view" aria-label="Reset view" onClick={()=>handlePresetClick('reset')}><RotateCcw size={14}/></button>
       </div>
     </div>
-  );
-};
+    <div className="demo-stage">
+      <div ref={canvasMountRef} className="absolute inset-0" role="img" aria-label={config.equationShort}/>
+      <button ref={faultLabelRef} className="fault-marker" title={config.faultLabel+' · View code'} onClick={onSelectV1Fault}>v1 Draft</button>
+      <button ref={v2LabelRef} className="repair-marker" title={config.v2Label+' · View code'} onClick={onSelectV2Curve}>v2 Repaired</button>
+      <div ref={axisXLabelRef} title={config.xLabel}>{config.xLabel.split(' (')[0]}</div>
+      <div ref={axisYLabelRef} title={config.yLabel}>{config.yLabel.split(' (')[0]}</div>
+      <div ref={axisZLabelRef} title={config.zLabel}>{config.zLabel}</div>
+    </div>
+  </div>
+}
