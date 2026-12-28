@@ -1,6 +1,6 @@
 # Windows migration and verification · 23 December 2026
 
-**Archive update, 25 December 2026.** The previous implementation is stored outside the project in private history. It is no longer required at startup. This is a historical migration record. See [current verification](../docs/BACKEND_REMAINING_WORK.md) for the subsequent results.
+**Archive update, 25 December 2026.** The previous implementation is stored outside the project in private history. It is no longer required at startup. This is a historical migration record. See [current verification](BACKEND_REMAINING_WORK.md) for the subsequent results.
 
 ## Outcome
 
@@ -8,7 +8,7 @@ The native Windows backend starts with no LangGraph, LangSmith or meteorjson in 
 
 ## Dependency audit
 
-The audit followed installed distribution METADATA from both original requirement files, including enabled Uvicorn extras and Windows CPython 3.13 markers. The installed closure was 91 packages excluding pip. Removing the two direct graph requirements leaves 73, with zero missing dependencies in the audited set and no change to any retained version. [The audit](dependency-audit.json) preserves the original edges and 18 removed versions. [The Windows lock](backend/requirements.windows.lock.txt) contains the retained packages.
+The audit followed installed distribution METADATA from both original requirement files, including enabled Uvicorn extras and Windows CPython 3.13 markers. The installed closure was 91 packages excluding pip. Removing the two direct graph requirements leaves 73, with zero missing dependencies in the audited set and no change to any retained version. [The audit](../../windows-native/dependency-audit.json) preserves the original edges and 18 removed versions. [The Windows lock](../../windows-native/backend/requirements.windows.lock.txt) contains the retained packages.
 
 | Original path | Direct consumer of meteorjson 3.13.0 |
 |---|---|

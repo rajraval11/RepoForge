@@ -16,8 +16,11 @@ __pycache__/
 *.db-shm
 *.zip
 *.log
+/deploy/
+# Private tool state and local evidence
 **/.vercel/
-/deploy/vercel/.stage/
+**/*.sqlite
+**/*.sqlite3
 
 # Keep local recovery material out of Git if restored here.
 /backend/benchmarks/results/storage_*/

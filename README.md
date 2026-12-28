@@ -1,94 +1,117 @@
-# ReproForge AI | PS15 Autonomous Research Paper-to-Code
+# ReproForge AI
 
-ReproForge reads a research paper, extracts its source-grounded claims and equations, writes **independent tests before any code exists**, generates a Python implementation, executes everything inside a locked-down Docker sandbox, diagnoses and repairs failures, runs experiments on the details the paper leaves open, and issues an evidence-based verdict for every claim. The result is an HTML report and a reproducible ZIP package.
+**PS15 · Autonomous research paper-to-code implementation agent**
 
-Scope: a CPU-friendly **component** of a paper (for example an optimizer update or a loss). It does not reproduce a paper's full training results, and every report says so.
+ReproForge turns an algorithm in a research PDF into Python, tests it in Docker and shows which claims the results support. Select a claim to trace it back to a page, an equation, the generated code and the exact tests that ran.
 
-## Demo for judges
+[Recorded evidence](docs/DEMO_EVIDENCE.html) · [Two-minute walkthrough](docs/DEMO_SCRIPT.md) · [Benchmark](docs/BENCHMARK_RESULTS.md) · [Verification report](docs/FINAL_VERIFICATION_REPORT.md)
 
-Open [the recorded evidence](docs/DEMO_EVIDENCE.html) in a browser. The page works locally without a launcher, API key or Docker. Expand a component to see the paper excerpts and linked tests. The [two-minute script](docs/DEMO_SCRIPT.md) also covers a live walkthrough.
+## Review the project in two minutes
 
-Gemini completed **4 of 5** component reproductions. The fifth passed its generated tests but its experiment failed. On two separate tasks with fixed interfaces, all three methods passed **16/16** hidden checks. ReproForge used **9.2×** the single-prompt tokens. Its demonstrated benefit is a traceable record of claims, tests and repairs. The optional ablation is incomplete.
+1. Clone the repository or select **Code → Download ZIP** on GitHub and extract it. Open `docs/DEMO_EVIDENCE.html` locally in a browser. GitHub's file viewer shows the HTML source.
+2. Expand **LayerNorm** and follow a quotation to its page in the linked PDF and the names of its tests.
+3. Compare it with **Attention**. All six generated tests passed, but an experiment needed an unavailable library. The run is marked **partial**.
 
-## Quick start (Windows 11)
+The recorded page works without a server, Docker or API key. It shows historical Gemini results. For a live local run, follow the Windows setup below.
 
-Prerequisites: Windows Python 3.13 x64, Node.js 24, Docker Desktop. Then double-click or run from PowerShell:
+<details>
+<summary>View a recorded Adam run in Visual Explorer</summary>
+
+![An Adam bias-correction claim linked to its equations, implementation, executed tests and parameter sweeps](docs/images/adam-evidence.png)
+
+Offline reference run captured on 25 December 2026. The layout has since changed. The selected claim links to four passing tests and a warning about how well those tests detect incorrect implementations.
+
+</details>
+
+## Run locally on Windows 11
+
+Install **Python 3.13 x64**, **Node.js 24** and **Docker Desktop** with its Linux engine running. The first installation needs internet access. Run these commands in PowerShell from the repository root.
 
 ```powershell
+py -3.13 -m venv windows-native\.venv
+.\windows-native\.venv\Scripts\python.exe -m pip install --only-binary=:all: --no-deps -r windows-native\backend\requirements.windows.lock.txt
+.\windows-native\.venv\Scripts\python.exe -m pip check
+npm.cmd --prefix frontend ci --ignore-scripts
+docker build -t reproforge-sandbox:latest windows-native\backend\sandbox
 .\Start-ReproForge.cmd
 ```
 
-The default launch checks prerequisites, starts Docker Desktop if needed, starts the offline backend and frontend in two windows, and opens <http://localhost:5173>. It uses no model quota. `.\Start-ReproForge.cmd --check` only checks. Close both windows to stop.
+For subsequent launches, run only `.\Start-ReproForge.cmd`. Use `.\Start-ReproForge.cmd --check` to inspect prerequisites without starting the services.
 
-First time on a new PC: follow [Clean installation](windows-native/README.md#clean-installation-on-another-pc), then run the launcher. It runs `npm ci` and offers to build the sandbox image (`docker build -t reproforge-sandbox:latest windows-native\backend\sandbox`) when missing.
+Open [the workspace](http://localhost:5173), choose the bundled Adam example or upload [adam.pdf](windows-native/backend/benchmarks/papers/adam.pdf), then select **Start Run**. Follow the activity stream, inspect **Visual Explorer**, then open the report or download the ZIP. Close both terminal windows to stop the services.
 
-Open the app, upload `windows-native/backend/benchmarks/papers/adam.pdf`, press **Start Run** and follow the agents. A run takes about 40 seconds offline.
+### Choose a provider
 
-## Two modes, never mixed up
+| Mode | What it does | Launch from the repository root |
+|---|---|---|
+| Offline reference | Scripted generation for supported Adam, focal loss and scaled dot-product attention papers. Tests, experiments and reports run through the real pipeline. No API key needed. | `.\Start-ReproForge.cmd` |
+| Gemini | Uses the model for new papers, test design, implementation and repair. Paper content is sent to the provider and requests use quota. | `.\Start-ReproForge.cmd --gemini` |
 
-| Mode | What generates code and tests | Cost | How to start |
-|---|---|---|---|
-| **Offline reference** (default) | A scripted knowledge base for Adam, focal loss and scaled dot-product attention. **Not an LLM.** Everything after generation (Docker execution, verdicts, experiments, reports, ZIP) is real. | none | `Start-ReproForge.cmd` |
-| **Gemini** | Google Gemini generates interpretations, tests, code and repairs for uploaded papers. Scope and library restrictions apply. | free-tier quota | `.\Start-ReproForge.cmd --gemini` |
+For Gemini, create a private `windows-native/.env` containing `GEMINI_API_KEY` and `GEMINI_MODEL`, one assignment per line. The [configuration example](windows-native/backend/.env.example) lists the settings. Confirm free-tier access and quota before launching. The launcher cannot check billing. Stop both services before switching providers. Interactive examples in the UI are illustrations and produce no run evidence.
 
-To switch modes, wait for active runs to finish, close the two ReproForge terminals and leave Docker Desktop running. Run the desired command from the project root. For Gemini, confirm the project is on the free tier before answering Y. The launcher cannot check billing or quota. Keep `GEMINI_API_KEY` and `GEMINI_MODEL` in the [private backend settings](windows-native/README.md). The launcher checks which provider the server loaded. Only a new run can confirm live model access. The browser asks before sending paper content to Gemini. Stop at the first quota error.
+## How verification works
 
-Every report states which provider produced it. The "Interactive examples" in the UI are separate, clearly labeled illustrations and never produce reports.
-
-## How it works
-
-Four agent roles, coordinated by a custom Python state machine (no LangGraph) with persistent checkpoints, budgets and cancel/resume:
-
-1. **Research Understanding** extracts equations, claims (each with a page and a verbatim excerpt) and missing details; claims not found in the paper are dropped.
-2. **Scientific Verification** writes tests from the paper only, never seeing the code. Tests are frozen (SHA-256) before the implementation exists. Later amendments need a recorded justification. Verdicts are computed deterministically from executed results.
-3. **Implementation** plans and writes the code, and repairs it from test evidence. A guard rejects repairs that change defaults or interfaces to satisfy a test.
-4. **Debugging and repair** is a rule-based diagnosis service (test defect, implementation bug, missing library, numerical instability, resource limit, ...) that decides the next action: repair the code, have the verifier review or amend a test, investigate the environment, or stop.
-
-An Experimentation agent pre-registers sensitivity experiments for each unspecified detail (the assumption registry) before running any of them.
-
-Scientific rules enforced in code and covered by tests: skipped tests never count as passes or failures; broken or rejected tests make a claim *inconclusive*, never *contradicted*; NaN/infinite or missing measurements are unusable; a claim is *supported* only by executed evidence; comparisons with paper numbers require a matching metric and protocol.
-
-Generated code only ever runs in Docker: no network, non-root, read-only root, all capabilities dropped, CPU/memory/process/time limits, output caps. There is no host-execution fallback.
-
-## Verify
-
-```powershell
-.\windows-native\Verify-ReproForge.cmd           # full offline backend suite + Docker security tests, timestamped report
-Set-Location frontend
-npm.cmd test
-npm.cmd run build
-# browser end-to-end (real backend + Docker): start both servers, then
-npm.cmd run e2e                                 # 18-step journey in Edge/Chrome
+```mermaid
+flowchart TD
+    UI["React workspace"] <-->|"HTTP and live events"| API["FastAPI and Python state machine"]
+    API <-->|"Checkpoints and run history"| DB[("SQLite")]
+    API --> U["Understanding agent · PDF claims and equations"]
+    U --> V["Verification agent · freeze independent tests"]
+    V --> I["Implementation agent · generate code"]
+    I --> D["Docker sandbox · execute tests"]
+    D --> Q{"Diagnose results"}
+    Q -->|"Review a suspect test"| V
+    Q -->|"Repair code within budget"| I
+    Q -->|"Check assumptions"| E["Experimentation agent · design parameter sweeps"]
+    E --> S["Docker sandbox · execute experiments"]
+    S --> R["Claim verdicts, HTML report and ZIP"]
+    Q -->|"Stop or report partial evidence"| R
 ```
 
-Results, evidence and honest limitations: **[docs/FINAL_VERIFICATION_REPORT.md](docs/FINAL_VERIFICATION_REPORT.md)**.
+The verifier writes tests before implementation and records their hashes. Changes to a frozen test require a recorded justification. A rule-based diagnosis service decides when to request a review or repair. The state machine enforces token, time, repair and experiment budgets and supports cancellation and resume.
 
-## Project layout
+Generated code executes only inside Docker with networking disabled, a non-root user, a read-only root filesystem, dropped capabilities and resource limits. Skipped tests contribute neither passes nor failures. Comparisons to paper metrics require a matching protocol.
 
-| Location | Purpose |
+## What the experiments showed
+
+| Recorded Gemini evaluation | Outcome |
 |---|---|
-| `Start-ReproForge.cmd` | Windows launcher, offline by default with an optional Gemini mode |
-| `windows-native/` | FastAPI backend, agents, orchestrator, Docker sandbox, tests, verification tools |
-| `frontend/` | React + TypeScript + Vite + Tailwind interface, browser tests in `e2e/` |
-| `docs/` | Final verification report, API contract, frontend integration, benchmark, demo script, historical reports |
+| Five component papers | Four completed. Attention was partial. All 38 generated test cases passed across the five runs. |
+| Two harder tasks with fixed interfaces | Single prompt, self-test with repair and ReproForge each passed 16/16 hidden checks. Both ReproForge runs ended partial because of defects in their own tests. |
+| Cost of verification on those two tasks | 30,138 tokens for ReproForge versus 3,266 for a single prompt, about 9.2×. |
+| Ablation | Interrupted before evaluation. No comparison result is available. |
 
-Private data (API key, database, uploads, historical Gemini evidence, installed packages) lives outside the repository. On the original PC `windows-native/.local-home` points to it; on any other PC it is absent and the project uses its own `.venv` and `backend/storage`, which are git-ignored. Never commit `.env` files.
+These trials demonstrate a traceable record of tests and repairs. They show no accuracy gain over a single prompt on the two controlled tasks. Generated tests can be wrong. ReproForge targets CPU-friendly components and sensitivity experiments. It does not reproduce full training runs.
 
-## Documentation
+## Verify a checkout
 
-- [Final verification report](docs/FINAL_VERIFICATION_REPORT.md) (start here)
-- [Two-minute demo script](docs/DEMO_SCRIPT.md)
-- [API documentation](docs/API_DOCUMENTATION.md) and [frontend integration](docs/FRONTEND_INTEGRATION.md)
-- [Benchmark results](docs/BENCHMARK_RESULTS.md) and [Gemini validation, 24 Dec](docs/GEMINI_VALIDATION_REPORT.md) (historical)
-- [Windows setup](windows-native/README.md) and [frontend setup](frontend/README.md)
+With the app stopped and Docker ready, run the backend suite, frontend tests and production build. Check skipped counts separately.
+
+```powershell
+.\windows-native\Verify-ReproForge.cmd
+npm.cmd --prefix frontend test
+npm.cmd --prefix frontend run build
+```
+
+For the browser journey, start the offline app first, then run `npm.cmd --prefix frontend run e2e` in another terminal with Edge installed.
 
 ## Troubleshooting
 
-| Symptom | Fix |
+| Symptom | Check |
 |---|---|
-| Header shows **Disconnected** | Backend not running. Use `Start-ReproForge.cmd`; open the UI at `http://localhost:5173` (not `127.0.0.1`, CORS allows only `localhost`). |
-| **Docker unavailable**, Start Run disabled | Start Docker Desktop and wait for the engine; check `http://localhost:8000/api/v1/health`. |
-| Sandbox image missing | `docker build -t reproforge-sandbox:latest windows-native\backend\sandbox` |
-| Port 8000 or 5173 in use | Close the earlier ReproForge windows, or the program using the port. |
-| "Application Control policy blocked" on a package | Smart App Control blocks an unsigned binary. Use the pinned package set from the lock file; do not disable the protection. |
-| 3D example is blank | Needs WebGL 2; it is an illustration only, real runs do not need it. |
+| Disconnected | Inspect [API health](http://127.0.0.1:8000/api/v1/health) and use `http://localhost:5173` for the browser origin. |
+| Docker unavailable | Start Docker Desktop, check `docker version` for a server section and build the image with the command above. |
+| Port in use | Close earlier app windows using ports 8000 or 5173. |
+| Windows blocks a dependency | Follow the [native installation guide](windows-native/README.md) with the pinned packages and keep security controls enabled. |
+| A 3D illustration is blank | The illustration requires WebGL 2. Real runs can still be inspected without it. |
+
+## Project guide
+
+| Location | Contents |
+|---|---|
+| [Backend](windows-native/README.md) | Native Windows setup, FastAPI, SQLite, orchestration, agents and Docker |
+| [Frontend](frontend/README.md) | React, TypeScript, Vite and browser checks |
+| [API](docs/API_DOCUMENTATION.md) · [Frontend integration](docs/FRONTEND_INTEGRATION.md) | Routes, schemas, event streaming and downloads |
+| [Verification tools](windows-native/verification/README.md) · [History](docs/history/README.md) | Test utilities, earlier audits and migration evidence |
+
+Keep credentials, uploaded papers, local databases and private run logs out of Git. A new checkout uses its own virtual environment and local storage. It does not need the original development machine's private data.

@@ -1,7 +1,22 @@
-# ReproForge AI | Final verification report | 26 December 2026
+# ReproForge AI | Final verification report | 28 December 2026
 
+## Submission check on 28 December
 
-This is the single, current status document. Older reports in `docs/` are kept as the historical record and say so at their top.
+The public application revision reviewed was `3fb4ce0`. The submission cleanup updated documentation, the sample configuration, test fixtures and inspection tools. The runtime and frontend implementation are unchanged by this cleanup.
+
+| Check | Result and scope |
+|---|---|
+| Backend | 37 passed, zero skipped or failed across four focused test files. These checks covered numerical paper protocols, model-response validation and visitor access controls. |
+| Frontend | 26 unit tests passed, zero skipped or failed. Sources matched the public revision. The production build had passed earlier for that same frontend, with a bundle-size warning. |
+| Repository | All 78 local document and asset references resolved, including the demo PDFs. All 177 tracked Python files parsed successfully. |
+| Docker and end-to-end execution | Windows denied access to the Docker engine pipe. No new container, browser journey or full Windows installation result is claimed. |
+| Gemini | No new requests. The recorded component trials and the interrupted ablation retain their original outcomes. |
+
+The focused check ran with Python 3.12.16 and preinstalled packages, outside the recommended Windows Python 3.13 installation. It used temporary storage, the offline provider, a blank API key and a sandbox stub reporting Docker unavailable. It allowed loopback only and blocked subprocesses. The four files under `windows-native/backend/tests` were `unit/test_paper_protocol.py`, `unit/test_llm_checks.py`, `integration/test_paper_protocol.py` and `integration/test_public_access.py`. The gateway now lives in the test fixtures and uses a reserved test domain. Its five tests exercise session isolation, usage limits, retries and quota handling with no public service.
+
+For a full rerun on Windows, use the [checkout instructions](../README.md#verify-a-checkout). Older counts below apply to their respective revisions. The [archived reports](history/README.md) preserve the original observations.
+
+## Previous verification record
 
 **26 December 2026 update** — Stage 3 stopped during testing. The checkpoint is available and the recovery path passed offline checks. No live ablation result exists. The earlier 337-test Docker result predates the recovery changes. The [recorded demo](DEMO_EVIDENCE.html) works independently of Docker.
 

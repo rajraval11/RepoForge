@@ -1,8 +1,8 @@
 # ReproForge AI · PS15 backend audit
 
-> **Superseded by the 25 December final report.** This file is the historical backend audit. Current status, test counts, remaining work and the completion estimate are in [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md).
+> **Superseded by the 25 December final report.** This file is the historical backend audit. Current status, test counts, remaining work and the completion estimate are in [FINAL_VERIFICATION_REPORT.md](../FINAL_VERIFICATION_REPORT.md).
 
-> Historical report. Paths refer to the original testing layout. The [Windows guide](../windows-native/README.md) lists the current locations for saved runs and verification evidence.
+> Historical report. Paths refer to the original testing layout. The [Windows guide](../../windows-native/README.md) lists the current locations for saved runs and verification evidence.
 
 **24 December 2026 | Windows native implementation | Offline verification**
 
@@ -12,7 +12,7 @@
 > - **Live verification (2 attempts):** focal loss `run-79127e5944fe` **completed** (5/5, 3/3 supported; torch import caught before freezing). LayerNorm `run-7590fcd36eec` partial: a defective rewritten test led to the last verdict fix.
 > - **Totals:** 22 Gemini workflow runs (3 completed), 239,092 tokens, no 429. Suite **258 passed, 1 skipped, 0 failed of 259**.
 > - **Readiness stays at 90%.** Autonomy is still partial (3 of 22 live runs completed).
-> - No further backend changes are planned; frontend instructions are in [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md).
+> - No further backend changes are planned; frontend instructions are in [FRONTEND_INTEGRATION.md](../FRONTEND_INTEGRATION.md).
 >
 > **Update, 24 December 2026, after genuine Gemini validation.** See [GEMINI_VALIDATION_REPORT.md](GEMINI_VALIDATION_REPORT.md).
 > - **Live Gemini:** 20 workflow runs, 208,739 tokens, no quota errors. Adam and attention completed with all claims supported. Held-out LayerNorm and focal loss ended partial on defects in Gemini-written tests.
@@ -159,7 +159,7 @@ Before archival, the original and native OpenAPI JSON serialized with sorted key
 | GET /runs/{r}/files, /file, /versions | Untyped lists and text content. Provide path and optional integer version. Controlled Adam version 1 fetched. |
 | GET /runs/{r}/report and /download | JSON or format=html. Download as binary ZIP. OpenAPI leaves the download untyped. Failed/cancelled runs may have no ZIP. |
 
-Eight untyped GET responses limit generated clients. Use [API examples](API_DOCUMENTATION.md) and [frontend guidance](FRONTEND_INTEGRATION.md). Treat an empty list, a pending report and an unknown run differently.
+Eight untyped GET responses limit generated clients. Use [API examples](../API_DOCUMENTATION.md) and [frontend guidance](../FRONTEND_INTEGRATION.md). Treat an empty list, a pending report and an unknown run differently.
 
 ## H–I. Prioritized work and estimated effort
 
@@ -220,4 +220,4 @@ docker image inspect reproforge-sandbox:latest --format '{{.Id}}'
 2. Only if the image is absent, build the existing Dockerfile with `docker build -t reproforge-sandbox:latest .\backend\sandbox` and repeat the suite. Require the 12 isolation checks and end-to-end Docker checks to run. No host fallback.
 3. Correct the verdict and input defects first, then rerun the offline checks. Launch `.\Start-ReproForge.cmd`. Check health, upload the bundled Adam PDF and rehearse cancel, resume, SSE reconnect, claim and version inspection, report and ZIP through the actual client.
 4. When separately authorized for free-tier model use, confirm model availability and remaining quota. Use isolated storage, verify positive and negative controls, and keep run IDs, input hashes, tokens, errors, cache status and raw comparisons. Stop at quota limits. Label any offline fallback explicitly.
-5. Use [Windows setup](../windows-native/README.md) on a clean machine. Publish a reviewed source selection only. The project root was not a Git repository. The active-file pattern scan found no matching Google key, GitHub token or private-key header. It cannot certify private state or remote history. Exclude private settings, environments, storage, logs, dated private reports and rollback ZIP. Review sample PDFs, evidence and machine identifiers before publishing. The historical WSL setup and old verification report remain available in the local rollback ZIP.
+5. Use [Windows setup](../../windows-native/README.md) on a clean machine. Publish a reviewed source selection only. The project root was not a Git repository. The active-file pattern scan found no matching Google key, GitHub token or private-key header. It cannot certify private state or remote history. Exclude private settings, environments, storage, logs, dated private reports and rollback ZIP. Review sample PDFs, evidence and machine identifiers before publishing. The historical WSL setup and old verification report remain available in the local rollback ZIP.

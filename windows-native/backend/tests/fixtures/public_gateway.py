@@ -1,4 +1,4 @@
-"""Passwordless, browser-scoped entry for the single-worker Vercel Sandbox."""
+"""Test-only ASGI gateway for browser session isolation and usage limits."""
 import hashlib
 import hmac
 import os

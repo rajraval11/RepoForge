@@ -1,6 +1,6 @@
 # Frontend integration on port 5173
 
-> **Integration status, 25 December 2026.** The React frontend in `frontend/` talks only to this FastAPI service; the old Express server and simulated results are gone. It was verified in a real browser (Edge) against a real backend and Docker: 17-step journey in `frontend/e2e/journey.mjs`, and all 18 saved genuine Gemini runs on all four screens with `frontend/e2e/saved-runs.mjs`. See [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md) section K.
+> **Browser verification, 25 December 2026.** The React frontend in `frontend/` talks only to this FastAPI service; the old Express server and simulated results are gone. It was verified in a real browser (Edge) against a real backend and Docker: 17-step journey in `frontend/e2e/journey.mjs`, and all 18 saved genuine Gemini runs on all four screens with `frontend/e2e/saved-runs.mjs`. See [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md) section K.
 > - **Routing:** the screen and run id live in the URL hash (`#/workbench/run-abc`), so refresh and the back button return to the same place.
 > - **Endpoints used:** health, projects, runs, run, cancel, resume, paper, extraction, claims, graph, files, file, versions, tests, experiments, assumptions, report, download, events. The extraction is requested only after the extraction stage finishes (run progress 0.18 or more).
 > - **Status colours:** green = supported, passed, completed; amber = partial, partially supported, inconclusive; red = contradicted, failed, error; blue = queued, running; grey = not tested, skipped, cancelled.
@@ -8,7 +8,7 @@
 > - **Report fields used by the UI:** `scope`, `provider` (`{name, model}`), `limitations`, `test_runs`, `diagnoses`, `repairs`, `test_amendments`, `summary`.
 > - **CORS:** only `http://localhost:5173` is allowed by default. Open the UI at `localhost`, not `127.0.0.1`.
 
-> **The backend is frozen as of 24 December 2026** (final reliability pass, [GEMINI_VALIDATION_REPORT.md](GEMINI_VALIDATION_REPORT.md) §8). No route, schema field or event type changed in that pass, so the contract below is final. These behavior changes affect what the UI shows:
+> **Historical contract check, 24 December 2026** (final reliability pass, [GEMINI_VALIDATION_REPORT.md](history/GEMINI_VALIDATION_REPORT.md) §8). That pass preserved the API routes, schemas and event types. These behavior changes affect what the UI shows:
 > - **Claims:** a claim whose tests could not run because a library is missing is now `inconclusive` (it was `not_tested`). Tests the reviewer rewrote that still fail unconfirmed also give `inconclusive`. `verdict_reason` reads "test errors or invalid tests prevented evaluation of this claim".
 > - **`tests/conftest.py`:** always has `author: "system"` in `/files` and the file history. Show it as framework-owned, not as model output.
 > - **Logs:** new `log` events "Sandbox libraries given to the verification agent …" and "Pre-freeze test correction (…)". Render them as ordinary timeline entries.
@@ -85,7 +85,7 @@ For claims, `supported` and `contradicted_under_tested_conditions` always come f
 
 ## Verification boundary
 
-**Verified on 24 December 2026 against a real server, real HTTP and real Docker**, with the offline scripted provider. See [OFFLINE_VERIFICATION_REPORT.md](OFFLINE_VERIFICATION_REPORT.md):
+**Verified on 24 December 2026 against a real server, real HTTP and real Docker**, with the offline scripted provider. See [OFFLINE_VERIFICATION_REPORT.md](history/OFFLINE_VERIFICATION_REPORT.md):
 - all 25 operations, and CORS preflight from `http://localhost:5173`;
 - complete Adam, focal-loss and attention runs with incremental SSE;
 - cancel and resume with `Last-Event-ID` replay;
@@ -95,7 +95,7 @@ For claims, `supported` and `contradicted_under_tested_conditions` always come f
 
 A browser test with the actual frontend is still unverified, because no frontend source is in this workspace.
 
-**Gemini mode over HTTP was verified on 24 December** with four live runs through `Start-ReproForge.cmd --gemini` and the same client flow. SSE streaming, verdicts, the report and ZIP all worked. Live runs often end `partial`: render `partial`, `inconclusive` and `not_tested` as normal outcomes, not as errors. See [GEMINI_VALIDATION_REPORT.md](GEMINI_VALIDATION_REPORT.md). New `diagnoses` categories are `test_defect` and `resource_limitation`. A rejected repair has `rejected: true` in `/report` → `repairs`.
+**Gemini mode over HTTP was verified on 24 December** with four live runs through `Start-ReproForge.cmd --gemini` and the same client flow. SSE streaming, verdicts, the report and ZIP all worked. Live runs often end `partial`: render `partial`, `inconclusive` and `not_tested` as normal outcomes, not as errors. See [GEMINI_VALIDATION_REPORT.md](history/GEMINI_VALIDATION_REPORT.md). New `diagnoses` categories are `test_defect` and `resource_limitation`. A rejected repair has `rejected: true` in `/report` → `repairs`.
 
 ## Connect the frontend
 

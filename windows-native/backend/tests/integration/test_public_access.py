@@ -1,4 +1,4 @@
-"""Exercise the deployed entry point with real SQLite and no provider or worker calls."""
+"""Exercise the test gateway with real SQLite and no provider or worker calls."""
 import importlib.util
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +15,7 @@ from app.schemas.agent_io import ReviewDecision
 from ..conftest import upload_paper
 from ..unit.test_llm_checks import fake_client
 
-ORIGIN = "https://reproforge-demo.vercel.app"
+ORIGIN = "https://demo.example.test"
 
 
 @pytest.fixture
@@ -27,11 +27,11 @@ def lab(client, monkeypatch, tmp_path):
     monkeypatch.setenv("GEMINI_API_KEY", "fake")
     monkeypatch.setattr(run_manager, "submit", lambda *a, **kw: None)
     monkeypatch.setattr(access, "_day", lambda: tmp_path.name)
-    src = Path(__file__).resolve().parents[4] / "deploy/vercel/hosted.py"
+    src = Path(__file__).resolve().parents[1] / "fixtures" / "public_gateway.py"
     monkeypatch.chdir(tmp_path)
     Path("dist/assets").mkdir(parents=True)
     Path("dist/index.html").write_text("lab")
-    spec = importlib.util.spec_from_file_location("rf_hosted", src)
+    spec = importlib.util.spec_from_file_location("rf_test_gateway", src)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     access.init()

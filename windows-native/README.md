@@ -64,4 +64,4 @@ py -3.13 -m venv .venv
 
 The Windows lock contains the full audited dependency closure. The shorter files in `backend` specify the direct dependencies. If installation fails, obtain the missing approved wheels. Do not disable security controls or loosen dependency pins.
 
-See [migration and verification results](MIGRATION_REPORT.md).
+See [migration and verification results](../docs/history/MIGRATION_REPORT.md).

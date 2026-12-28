@@ -1,10 +1,10 @@
 # Genuine Gemini validation · 24 December 2026
 
-> **Historical genuine results (24 December 2026).** These live Gemini results remain valid evidence. No Gemini request was made during the 25 December audit. See [FINAL_VERIFICATION_REPORT.md](FINAL_VERIFICATION_REPORT.md).
+> **Historical genuine results (24 December 2026).** These live Gemini results remain valid evidence. No Gemini request was made during the 25 December audit. See [FINAL_VERIFICATION_REPORT.md](../FINAL_VERIFICATION_REPORT.md).
 
-> Historical report. Paths refer to the original testing layout. The [Windows guide](../windows-native/README.md) lists the current locations for saved runs and verification evidence.
+> Historical report. Paths refer to the original testing layout. The [Windows guide](../../windows-native/README.md) lists the current locations for saved runs and verification evidence.
 
-All results here come from **real Gemini generations** (`models/gemini-3.5-flash-lite`). The generated code and tests were executed in the Docker sandbox, and every number below was read from persisted telemetry and execution records. Scripted offline results are reported separately in [OFFLINE_VERIFICATION_REPORT.md](OFFLINE_VERIFICATION_REPORT.md) and [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md).
+All results here come from **real Gemini generations** (`models/gemini-3.5-flash-lite`). The generated code and tests were executed in the Docker sandbox, and every number below was read from persisted telemetry and execution records. Scripted offline results are reported separately in [OFFLINE_VERIFICATION_REPORT.md](OFFLINE_VERIFICATION_REPORT.md) and [BENCHMARK_RESULTS.md](../BENCHMARK_RESULTS.md).
 
 Raw evidence:
 - `windows-native/verification/gemini-evidence/live.jsonl`: one append-only record per step.

@@ -66,7 +66,7 @@ The offline reference provider cannot be used for these tasks. It now refuses va
 
 ## Genuine Gemini benchmark · 24 December 2026 (live model, kept separate from scripted results)
 
-Full details are in [GEMINI_VALIDATION_REPORT.md](GEMINI_VALIDATION_REPORT.md). Raw data: `verification/benchmark-results/gemini-live-20261224.json` in private storage.
+Full details are in [GEMINI_VALIDATION_REPORT.md](history/GEMINI_VALIDATION_REPORT.md). Raw data: `verification/benchmark-results/gemini-live-20261224.json` in private storage.
 
 Setup: model `gemini-3.5-flash-lite`; the same PDF and the same interface-contract text for all conditions; cache off; one attempt per condition; scored with 8 independent reference tests per paper in Docker.
 
